@@ -73,7 +73,7 @@ export const updateProfileBody = z
   .object({
     name: nameSchema,
     phone: optionalPhoneSchema,
-    photoUrl: imageUrlSchema.nullable(),
+    // Foto só por upload (PUT /profile/photo): URL livre aqui permitiria imagem externa de rastreamento na vitrine
     description: optionalText(500),
   })
   .partial()

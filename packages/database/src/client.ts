@@ -12,8 +12,16 @@ export interface DatabaseHandle {
   close: () => Promise<void>;
 }
 
+/**
+ * No postgres.js, `sslmode=require` (padrão da URL do Neon) cifra mas NÃO confere o certificado: aceita
+ * intermediário (MITM). O certificado do Neon é de CA pública, então exigimos a verificação (LGPD, Art. 46).
+ */
+export const sslFor = (url: string) => (/[?&]sslmode=require(&|$)/.test(url) ? ('verify-full' as const) : undefined);
+
 export function createDatabase(url: string, options: { max?: number } = {}): DatabaseHandle {
+  const ssl = sslFor(url);
   const client = postgres(url, {
+    ...(ssl ? { ssl } : {}),
     max: options.max ?? 10,
     // Pooler do Neon/pgbouncer (modo transação) não aceita prepared statements
     prepare: !/-pooler\./.test(url),

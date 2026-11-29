@@ -30,7 +30,7 @@ export interface RateLimiterOptions {
 }
 
 export interface RateStore {
-  readonly kind: 'memory' | 'redis';
+  readonly kind: 'memory' | 'redis' | 'postgres';
   /** `name` separa os contadores (ex.: "loginIp") e vira parte da chave no Redis. */
   limiter(name: string, options: RateLimiterOptions): RateLimiter;
   close(): Promise<void>;

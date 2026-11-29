@@ -35,7 +35,7 @@ export function BreakForm({ date, barberId, onCreated }: { date: string; barberI
           {error && <div className="sm:col-span-2"><Alert tone="error">{error}</Alert></div>}
           <Field label="Início"><Input type="time" step={1800} value={start} onChange={(e) => setStart(e.target.value)} required /></Field>
           <Field label="Fim"><Input type="time" step={1800} value={end} onChange={(e) => setEnd(e.target.value)} required /></Field>
-          <div className="sm:col-span-2"><Field label="Motivo (opcional)"><Input value={reason} maxLength={120} onChange={(e) => setReason(e.target.value)} /></Field></div>
+          <div className="sm:col-span-2"><Field label="Motivo (opcional)" hint="Aparece para a equipe. Não informe dados de saúde: use, por exemplo, “Compromisso”."><Input value={reason} maxLength={120} onChange={(e) => setReason(e.target.value)} /></Field></div>
           <p className="text-xs text-muted-foreground sm:col-span-2">Vale para o dia selecionado. Não é possível bloquear horários que já têm cliente agendado.</p>
           <Button type="submit" loading={busy} className="sm:col-span-2">Criar pausa</Button>
         </form>

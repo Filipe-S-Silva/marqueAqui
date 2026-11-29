@@ -81,3 +81,17 @@ export async function hashPasswordLegacyScrypt(password: string): Promise<string
   const key = await scryptAsync(password, salt, 64);
   return `${SCRYPT_PREFIX}${salt.toString('hex')}:${key.toString('hex')}`;
 }
+
+// 32 símbolos (256 % 32 = 0: sem viés); sem I, O, 0 e 1, que se confundem ao ditar
+const TEMP_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/**
+ * Senha provisória ÚNICA por conta (60 bits), mostrada uma vez a quem criou a conta e trocada no primeiro acesso.
+ * Substitui a senha padrão compartilhada: quem conhecia a padrão podia entrar antes do dono numa conta recém-criada.
+ */
+export function generateTemporaryPassword(): string {
+  for (;;) {
+    const raw = Array.from(randomBytes(12), (b) => TEMP_ALPHABET[b % 32]).join('');
+    if (/[A-Z]/.test(raw) && /\d/.test(raw)) return `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8)}`;
+  }
+}

@@ -17,7 +17,7 @@
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests"
+    Content-Security-Policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests"
     Strict-Transport-Security = "max-age=31536000; includeSubDomains"
     X-Content-Type-Options = "nosniff"
     X-Frame-Options = "DENY"
@@ -51,11 +51,14 @@
 
 # API pelo mesmo domínio do site: o cookie de sessão (SameSite=Strict) só funciona assim,
 # porque o navegador não o envia de netlify.app para vercel.app. Precisa vir antes da regra da SPA.
+# Assinatura do proxy (x-nf-sign): deixa a API confiar no IP real do visitante. Para ativar, crie na Netlify a variável
+# NETLIFY_PROXY_SECRET (escopo Runtime, 32+ caracteres), coloque o MESMO valor na Vercel e descomente a linha `signed`.
 [[redirects]]
   from = "/api/*"
   to = "https://backend-eight-tawny-58.vercel.app/:splat"
   status = 200
   force = true
+  # signed = "NETLIFY_PROXY_SECRET"
 
 # SPA: qualquer rota cai no index.html
 [[redirects]]

@@ -15,6 +15,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.post('/logout', open, c.logout);
   app.post('/change-password', open, c.changePassword);
   app.post('/select-shop', open, c.selectShop);
+  app.post('/accept-terms', open, c.acceptTerms);
 
   // Direitos do titular (LGPD, Arts. 18 e 19)
   app.get('/account/export', { preHandler: [authenticate] }, c.exportMyData);

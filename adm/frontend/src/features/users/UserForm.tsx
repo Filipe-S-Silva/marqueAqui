@@ -9,7 +9,7 @@ import { useConfirmedAction } from '@/contexts/ConfirmContext';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/lib/api';
 
-interface Created { kind: 'USER' | 'ADMIN'; id: number }
+interface Created { kind: 'USER' | 'ADMIN'; id: number; temporaryPassword?: string | null }
 
 export function NewUserPage() {
   const nav = useNavigate();
@@ -32,8 +32,8 @@ export function NewUserPage() {
         adminPassword, role: f.role, name: f.name, email: f.email,
         ...(f.phone ? { phone: f.phone } : {}), ...(f.password ? { password: f.password } : {}), shopIds,
       });
-      toast.push('success', 'Conta criada. Sem senha informada, vale a senha padrão e a troca é exigida no primeiro acesso.');
-      nav(r.kind === 'ADMIN' ? '/admins' : `/users/${r.id}`);
+      toast.push('success', 'Conta criada. A troca de senha é exigida no primeiro acesso.');
+      nav(r.kind === 'ADMIN' ? '/admins' : `/users/${r.id}`, { state: { temporaryPassword: r.temporaryPassword ?? null } });
     });
   }
 

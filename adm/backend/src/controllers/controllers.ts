@@ -84,7 +84,7 @@ export const userList = async (r: R, p: P) => {
 };
 export const userExport = async (r: R, p: P) => {
   const { format, ...f } = parse(s.userExportQuery, r.query);
-  const x = await users.exportUsers(ctx(r), f, format);
+  const x = await users.exportUsers(ctx(r), requireAdmin(r).adminId, f, format);
   if (x.truncated) p.header('X-Export-Truncated', 'true');
   return sendFile(p, x.filename, x.contentType, x.body);
 };
@@ -124,8 +124,20 @@ export const userResetPassword = async (r: R, p: P) => {
   const { id } = parse(idParam, r.params);
   const b = parse(s.resetUserPasswordBody, r.body);
   const a = await confirmAdminPassword(r, b.adminPassword);
-  await users.resetPassword(ctx(r), a.adminId, id, b.email);
-  return ok(p, null, 'Senha redefinida para a senha padrão. A troca será exigida no próximo login.');
+  return ok(p, await users.resetPassword(ctx(r), a.adminId, id, b.email), 'Senha provisória gerada. A troca será exigida no próximo login.');
+};
+
+export const userAnonymize = async (r: R, p: P) => {
+  const { id } = parse(idParam, r.params);
+  const a = await confirmAdminPassword(r, parse(s.confirmOnly, r.body).adminPassword);
+  await users.anonymize(ctx(r), a.adminId, id);
+  return ok(p, null, 'Dados pessoais da conta removidos.');
+};
+export const walkInSearch = async (r: R, p: P) => ok(p, await users.walkInByPhone(ctx(r), requireAdmin(r).adminId, parse(s.walkInQuery, r.query).phone));
+export const walkInAnonymize = async (r: R, p: P) => {
+  const b = parse(s.walkInBody, r.body);
+  const a = await confirmAdminPassword(r, b.adminPassword);
+  return ok(p, await users.anonymizeWalkIn(ctx(r), a.adminId, b.phone), 'Dados do cliente de balcão removidos.');
 };
 
 /* administradores */
@@ -145,8 +157,7 @@ export const adminResetPassword = async (r: R, p: P) => {
   const { id } = parse(idParam, r.params);
   const b = parse(s.confirmOnly, r.body);
   const a = await confirmAdminPassword(r, b.adminPassword);
-  await admins.resetPassword(ctx(r), a.adminId, id);
-  return ok(p, null, 'Senha redefinida para a senha padrão.');
+  return ok(p, await admins.resetPassword(ctx(r), a.adminId, id), 'Senha provisória gerada.');
 };
 export const adminActive = async (r: R, p: P) => {
   const { id } = parse(idParam, r.params);
@@ -189,7 +200,6 @@ export const announcementSend = async (r: R, p: P) => {
 };
 
 /** Senha provisória que novos gestores recebem; o admin autenticado a vê para repassar ao gestor. */
-export const defaults = async (r: R, p: P) => ok(p, { managerPassword: ctx(r).env.DEFAULT_PASSWORD });
 
 /* suporte */
 export const feedbackList = async (r: R, p: P) => ok(p, await support.listFeedbacks(ctx(r), parse(s.feedbackListQuery, r.query)));

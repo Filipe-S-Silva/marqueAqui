@@ -1,3 +1,6 @@
+// Fontes servidas pelo próprio site: sem Google Fonts, o IP do visitante não vai a terceiros (LGPD, Art. 33)
+import '@fontsource-variable/bricolage-grotesque/opsz.css';
+import '@fontsource-variable/instrument-sans';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';

@@ -2,6 +2,7 @@ import { Plus, Trash2, UserMinus, UserPlus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Avatar } from '@/components/common/Avatar';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { TemporaryPasswordDialog } from '@/components/common/TemporaryPassword';
 import { Field } from '@/components/common/Field';
 import { Alert, EmptyState, ErrorState, PageLoading } from '@/components/common/states';
 import { Badge } from '@/components/ui/badge';
@@ -119,24 +120,26 @@ function AddDialog({ services, onClose, onDone }: { services: Svc[]; onClose: ()
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [temp, setTemp] = useState<string | null>(null);
   const toggle = (id: number) => setIds((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setError(null); setErrors({});
     try {
-      const r = await api.post<{ linkedExisting: boolean }>('/manager/team', { ...(f.name ? { name: f.name } : {}), email: f.email, ...(f.phone ? { phone: f.phone } : {}), serviceIds: ids });
+      const r = await api.post<{ linkedExisting: boolean; temporaryPassword: string | null }>('/manager/team', { ...(f.name ? { name: f.name } : {}), email: f.email, ...(f.phone ? { phone: f.phone } : {}), serviceIds: ids });
       toast.push('success', r.linkedExisting
-        ? 'Profissional já cadastrado vinculado à sua empresa. Ele continua com o mesmo login e agora vê as duas empresas.'
-        : 'Profissional adicionado. Expediente padrão: segunda a sexta, 09:00–18:00. A senha inicial é a padrão da plataforma e será trocada no primeiro acesso.');
-      onDone();
+        ? 'Profissional já cadastrado vinculado à sua empresa. Ele foi avisado, continua com o mesmo login e agora vê as duas empresas.'
+        : 'Profissional adicionado. Expediente padrão: segunda a sexta, 09:00–18:00.');
+      if (r.temporaryPassword) setTemp(r.temporaryPassword); else onDone();
     } catch (err) { setErrors(fieldErrors(err)); setError(errorMessage(err)); } finally { setBusy(false); }
   }
+  if (temp) return <TemporaryPasswordDialog password={temp} onClose={onDone} />;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogTitle>Adicionar profissional</DialogTitle>
-        <DialogDescription>Informe o e-mail. Se o profissional já tem cadastro (inclusive em outra empresa), ele é só vinculado à sua empresa e o nome pode ficar em branco. Sem cadastro, uma conta nova é criada com a senha inicial padrão, trocada no primeiro acesso.</DialogDescription>
+        <DialogDescription>Informe o e-mail. Se o profissional já tem cadastro (inclusive em outra empresa), ele é só vinculado à sua empresa e o nome pode ficar em branco. Sem cadastro, uma conta nova é criada com uma senha provisória única, mostrada uma vez e trocada no primeiro acesso.</DialogDescription>
         <form onSubmit={submit} className="grid gap-3" noValidate>
           {error && <Alert tone="error">{error}</Alert>}
           <Field label="E-mail" error={errors.email}><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></Field>

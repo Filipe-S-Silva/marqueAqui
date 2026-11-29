@@ -114,7 +114,7 @@ function NewTicket({ onDone, onBack }: { onDone: (id: number) => void; onBack: (
               {Object.entries(TICKET_CATEGORY_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </Select>
           </Field>
-          <Field label="Descreva o problema" error={errors.message} hint="Conte o que aconteceu e o que você esperava. Não envie senhas.">
+          <Field label="Descreva o problema" error={errors.message} hint="Conte o que aconteceu e o que você esperava. Não envie senhas nem dados de saúde.">
             <Textarea value={f.message} maxLength={4000} className="min-h-36" onChange={(e) => setF({ ...f, message: e.target.value })} required />
           </Field>
           <Button type="submit" loading={busy} className="w-fit">Abrir chamado</Button>
@@ -217,7 +217,7 @@ function FeedbackForm({ onBack }: { onBack: () => void }) {
             <span className="text-sm font-medium">Como você avalia a plataforma? (opcional)</span>
             <StarPicker value={f.rating} onChange={(n) => setF({ ...f, rating: f.rating === n ? 0 : n })} label="Nota da plataforma" />
           </div>
-          <Field label="Sua mensagem" error={errors.message} hint="Mínimo de 10 caracteres.">
+          <Field label="Sua mensagem" error={errors.message} hint="Mínimo de 10 caracteres. Não informe dados de saúde ou outros dados sensíveis.">
             <Textarea value={f.message} maxLength={2000} className="min-h-32" onChange={(e) => setF({ ...f, message: e.target.value })} required />
           </Field>
           <Button type="submit" loading={busy} className="w-fit">Enviar feedback</Button>

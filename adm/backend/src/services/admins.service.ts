@@ -1,4 +1,4 @@
-import { clearAdminLockout, hashPassword } from '@marqueaqui/database';
+import { clearAdminLockout, generateTemporaryPassword, hashPassword } from '@marqueaqui/database';
 import { writeAudit } from '../repositories/audit.repository.ts';
 import * as repo from '../repositories/admins.repository.ts';
 import * as sessionsRepo from '../repositories/admin-sessions.repository.ts';
@@ -37,13 +37,15 @@ export async function rename(ctx: AppContext, actor: number, id: number, name: s
 /** O e-mail só existe como HMAC; a redefinição é feita pelo id da conta já listada. */
 export async function resetPassword(ctx: AppContext, actor: number, id: number) {
   if (!(await repo.findById(ctx.db, id))) throw notFound('Administrador não encontrado.');
+  const temporaryPassword = generateTemporaryPassword();
   await ctx.db.transaction(async (tx) => {
-    // Senha provisória + troca obrigatória; encerra sessões e bloqueio da conta
-    await repo.update(tx, id, { passwordHash: await hashPassword(ctx.env.DEFAULT_PASSWORD), mustChangePassword: true });
+    // Senha provisória única + troca obrigatória; encerra sessões e bloqueio da conta
+    await repo.update(tx, id, { passwordHash: await hashPassword(temporaryPassword), mustChangePassword: true });
     await sessionsRepo.deleteAllFor(tx, id);
     await clearAdminLockout(tx, id);
     await writeAudit(tx, { actorType: 'ADMIN', actorId: actor, action: 'admin.reset_password', entityType: 'admin', entityId: id });
   });
+  return { temporaryPassword };
 }
 
 /** Encerra todas as sessões de outro administrador (inclusive a de quem pede, se for a própria conta). */

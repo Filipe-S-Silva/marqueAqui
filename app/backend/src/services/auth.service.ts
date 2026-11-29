@@ -35,6 +35,8 @@ export function toPublicUser(u: User) {
     photoUrl: u.photoUrl,
     description: u.description,
     mustChangePassword: u.mustChangePassword,
+    // false: conta criada pela equipe/ADM ou termos mudaram desde o aceite; o front pede o aceite antes de seguir
+    termsAccepted: u.termsVersion === TERMS_VERSION,
     createdAt: u.createdAt,
   };
 }
@@ -116,14 +118,21 @@ async function issueSession(
 /* ---------------------------------------------------------------- cadastro */
 
 /** Versão vigente dos Termos e da Política (mesma data exibida nas páginas /termos e /privacidade). */
-export const TERMS_VERSION = '2026-11-21';
+export const TERMS_VERSION = '2026-11-29';
+
+/** Aceite (ou novo aceite) dos Termos e da Política, com a declaração de maioridade (LGPD, Arts. 8º e 9º). */
+export async function acceptTerms(ctx: AppContext, client: ClientInfo, auth: AuthContext) {
+  await authRepo.setTermsAccepted(ctx.db, auth.userId, TERMS_VERSION);
+  await writeAudit(ctx.db, { actorType: 'USER', actorId: auth.userId, action: 'auth.accept_terms', entityType: 'user', entityId: auth.userId, metadata: { version: TERMS_VERSION }, ip: client.ip });
+  return { termsVersion: TERMS_VERSION };
+}
 
 export async function register(
   ctx: AppContext,
   client: ClientInfo,
   input: z.infer<typeof registerSchema>,
 ): Promise<AuthResult> {
-  throwIfLimited(await ctx.limiters.register.hit(client.ip));
+  if (client.ip) throwIfLimited(await ctx.limiters.register.hit(client.ip));
   assertNotDefaultPassword(ctx, input.password);
 
   if (await authRepo.findUserByEmail(ctx.db, input.email)) {
@@ -154,7 +163,7 @@ export async function login(
   const pairKey = `${client.ip}|${emailKey}`;
   const { loginIp, loginPair, loginAccount } = ctx.limiters;
 
-  throwIfLimited(await loginIp.peek(client.ip));
+  if (client.ip) throwIfLimited(await loginIp.peek(client.ip));
   throwIfLimited(await loginPair.peek(pairKey));
   throwIfLimited(await loginAccount.peek(emailKey));
 
@@ -165,7 +174,7 @@ export async function login(
   const result = await verifyPassword(stored, input.password);
 
   if (!user || locked || !result.valid) {
-    await loginIp.hit(client.ip);
+    if (client.ip) await loginIp.hit(client.ip);
     await loginPair.hit(pairKey);
     await loginAccount.hit(emailKey);
     // 5 senhas erradas bloqueiam 15 min (contador atômico no SQL); durante o bloqueio não estende o prazo
@@ -304,7 +313,7 @@ export async function changePassword(
 }
 
 export async function forgotPassword(ctx: AppContext, client: ClientInfo, email: string): Promise<void> {
-  throwIfLimited(await ctx.limiters.forgotIp.hit(client.ip));
+  if (client.ip) throwIfLimited(await ctx.limiters.forgotIp.hit(client.ip));
   throwIfLimited(await ctx.limiters.forgotAccount.hit(sha256Hex(email)));
 
   const user = await authRepo.findUserByEmail(ctx.db, email);

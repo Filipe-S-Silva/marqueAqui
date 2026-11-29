@@ -27,7 +27,7 @@ export async function create(ctx: AppContext, actor: number, input: ShopInput & 
       name: input.name, description: input.description ?? null, address: input.address ?? null, phone: input.phone ?? null,
       logoUrl: input.logoUrl ?? null,
     }).returning();
-    const manager = await insertManagerAccount(tx, ctx.env.DEFAULT_PASSWORD, shop!.id, input.manager);
+    const manager = await insertManagerAccount(tx, shop!.id, input.manager);
     await writeAudit(tx, { actorType: 'ADMIN', actorId: actor, action: 'shop.create', entityType: 'shop', entityId: shop!.id });
     return { shop: shop!, manager };
   });
@@ -45,7 +45,7 @@ export async function update(ctx: AppContext, actor: number, id: number, input: 
 export async function addManager(ctx: AppContext, actor: number, shopId: number, input: { name: string; email: string; phone?: string | undefined }) {
   return ctx.db.transaction(async (tx) => {
     if (!(await repo.find(tx, shopId))) throw notFound('Empresa não encontrada.');
-    const r = await insertManagerAccount(tx, ctx.env.DEFAULT_PASSWORD, shopId, input);
+    const r = await insertManagerAccount(tx, shopId, input);
     await writeAudit(tx, { actorType: 'ADMIN', actorId: actor, action: 'shop.add_manager', entityType: 'shop', entityId: shopId, metadata: { userId: r.userId } });
     return r;
   });

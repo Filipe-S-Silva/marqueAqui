@@ -1,14 +1,16 @@
 import {
   LOCK_NS,
   currentMonth,
+  generateTemporaryPassword,
   hashPassword,
   minutesToTime,
   monthRange,
   nowInBusinessTz,
+  shops,
   validateWorkingIntervals,
   timeToMinutes,
 } from '@marqueaqui/database';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import * as authRepo from '../repositories/auth.repository.ts';
 import { writeAudit } from '../repositories/audit.repository.ts';
@@ -45,7 +47,7 @@ export async function createProfessional(ctx: AppContext, auth: AuthContext, inp
   const shopId = shopOf(auth);
   return ctx.db.transaction(async (tx) => {
     let user = await authRepo.findUserByEmail(tx, input.email);
-    let temporaryPassword = false;
+    let temporaryPassword: string | null = null;
     const linkedExisting = user !== undefined;
     if (user) {
       // Só reaproveita conta existente de profissional; nunca promove cliente/gestor por aqui
@@ -54,15 +56,15 @@ export async function createProfessional(ctx: AppContext, auth: AuthContext, inp
       }
     } else {
       if (!input.name) throw unprocessable('Este e-mail ainda não tem cadastro. Informe o nome para criar a conta.', 'NAME_REQUIRED');
+      temporaryPassword = generateTemporaryPassword();
       user = await authRepo.insertUser(tx, {
         name: input.name,
         email: input.email,
         phone: input.phone ?? null,
-        passwordHash: await hashPassword(ctx.env.DEFAULT_PASSWORD),
+        passwordHash: await hashPassword(temporaryPassword),
         role: 'PROFESSIONAL',
         mustChangePassword: true,
       });
-      temporaryPassword = true;
     }
     const existing = await repo.findBarberLink(tx, user.id, shopId);
     if (existing?.active) throw conflict('Este profissional já faz parte da equipe.', 'ALREADY_IN_TEAM');
@@ -76,7 +78,17 @@ export async function createProfessional(ctx: AppContext, auth: AuthContext, inp
     // Expediente padrão: segunda a sexta, 09:00 às 18:00 (só na criação; reativação preserva o expediente)
     if (!existing) await repo.replaceWorkingHours(tx, barber.id, DEFAULT_HOURS);
     await writeAudit(tx, { actorType: 'USER', actorId: auth.userId, action: 'barber.create', entityType: 'barber', entityId: barber.id });
-    return { barberId: barber.id, userId: user.id, name: user.name, email: user.email, mustChangePassword: temporaryPassword, linkedExisting };
+    if (linkedExisting) {
+      // Conta de outra pessoa passa a aparecer nesta empresa: ela é avisada e pode contestar pelo suporte
+      const [shop] = await tx.select({ name: shops.name }).from(shops).where(eq(shops.id, shopId));
+      await notificationsRepo.insertNotifications(tx, [{
+        userId: user.id, type: 'INFO', title: 'Você foi adicionado a uma equipe',
+        message: `${shop?.name ?? 'Uma empresa'} adicionou você como profissional. Se não reconhece este vínculo, abra um chamado no Suporte.`,
+        data: { shopId }, requiresAck: true, sourceKey: `barber-link:${barber.id}:${Date.now()}`,
+      }]);
+    }
+    // A senha provisória só sai nesta resposta: o gestor repassa ao profissional, que troca no primeiro acesso
+    return { barberId: barber.id, userId: user.id, name: user.name, email: user.email, mustChangePassword: temporaryPassword !== null, temporaryPassword, linkedExisting };
   });
 }
 
@@ -221,10 +233,11 @@ export async function exportMonth(ctx: AppContext, auth: AuthContext, month: str
   const mo = month ?? currentMonth();
   const { start, end } = monthRange(mo);
   const rows = await repo.monthAppointments(ctx.db, shopOf(auth), start, end);
+  await writeAudit(ctx.db, { actorType: 'USER', actorId: auth.userId, action: 'appointments.export', entityType: 'shop', entityId: shopOf(auth), metadata: { rows: rows.length, format, month: mo } });
   const headers = ['Data', 'Início', 'Fim', 'Cliente', 'Serviço', 'Profissional', 'Status', 'Valor (R$)'];
   const data = rows.map((r) => [r.date, r.startTime, r.endTime, r.clientName, r.serviceName, r.barberName, STATUS_PT[r.status] ?? r.status, toMoney(r.priceCents).toFixed(2)]);
   if (format === 'csv') {
-    return { filename: `agendamentos-${mo}.csv`, contentType: 'text/csv; charset=utf-8', body: '﻿' + toCsv(headers, data) };
+    return { filename: `agendamentos-${mo}.csv`, contentType: 'text/csv; charset=utf-8', body: toCsv(headers, data) };
   }
   return {
     filename: `agendamentos-${mo}.doc`,
@@ -287,21 +300,21 @@ export async function addManager(ctx: AppContext, auth: AuthContext, input: z.in
   const shopId = shopOf(auth);
   return ctx.db.transaction(async (tx) => {
     let user = await authRepo.findUserByEmail(tx, input.email);
-    let temporaryPassword = false;
+    let temporaryPassword: string | null = null;
     if (user) {
       if (user.role !== 'MANAGER' || !user.active) {
         throw conflict('Este e-mail pertence a outra conta e não pode ser vinculado.', 'EMAIL_UNAVAILABLE');
       }
     } else {
+      temporaryPassword = generateTemporaryPassword();
       user = await authRepo.insertUser(tx, {
         name: input.name, email: input.email, phone: input.phone ?? null,
-        passwordHash: await hashPassword(ctx.env.DEFAULT_PASSWORD), role: 'MANAGER', mustChangePassword: true,
+        passwordHash: await hashPassword(temporaryPassword), role: 'MANAGER', mustChangePassword: true,
       });
-      temporaryPassword = true;
     }
     await repo.insertManagerLink(tx, shopId, user.id);
     await writeAudit(tx, { actorType: 'USER', actorId: auth.userId, action: 'shop.add_manager', entityType: 'user', entityId: user.id });
-    return { userId: user.id, name: user.name, email: user.email, mustChangePassword: temporaryPassword };
+    return { userId: user.id, name: user.name, email: user.email, mustChangePassword: temporaryPassword !== null, temporaryPassword };
   });
 }
 
@@ -327,6 +340,7 @@ export async function removeService(ctx: AppContext, auth: AuthContext, id: numb
 export async function affectedClientsDoc(ctx: AppContext, auth: AuthContext, barberId: number) {
   const target = await ownBarber(ctx, auth, barberId);
   const rows = await repo.cancelledByDeactivation(ctx.db, barberId);
+  await writeAudit(ctx.db, { actorType: 'USER', actorId: auth.userId, action: 'appointments.export_affected', entityType: 'barber', entityId: barberId, metadata: { rows: rows.length } });
   return {
     filename: `clientes-afetados-${barberId}.doc`,
     contentType: 'application/msword; charset=utf-8',

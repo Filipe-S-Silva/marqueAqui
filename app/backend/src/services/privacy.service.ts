@@ -1,9 +1,8 @@
 // Direitos do titular (LGPD, Arts. 18 e 19): cópia dos dados e exclusão da própria conta.
-import { randomBytes } from 'node:crypto';
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import {
-  appointments, hashPassword, minutesToTime, notifications, nowInBusinessTz, passwordResetTokens, platformFeedbacks,
-  services, sessions, shopReviews, shops, supportTickets, ticketMessages, userPhotos, users, verifyPassword,
+  anonymizeUser, appointments, barbers, breaks, minutesToTime, notifications, nowInBusinessTz, platformFeedbacks,
+  services, sessions, shopManagers, shopReviews, shops, supportTickets, ticketMessages, userPhotos, verifyPassword, workingHours,
 } from '@marqueaqui/database';
 import * as authRepo from '../repositories/auth.repository.ts';
 import { writeAudit } from '../repositories/audit.repository.ts';
@@ -17,7 +16,7 @@ export async function exportMyData(ctx: AppContext, auth: AuthContext) {
   if (!user) throw unauthorized('Sessão inválida.', 'SESSION_INVALID');
   const { passwordHash: _h, failedLoginAttempts: _f, lockedUntil: _l, ...profile } = user;
 
-  const [myAppointments, reviews, feedbacks, tickets, myNotifications, mySessions] = await Promise.all([
+  const [myAppointments, reviews, feedbacks, tickets, myNotifications, mySessions, asProfessional, asManager, photo] = await Promise.all([
     db.select({
       id: appointments.id, shop: shops.name, service: services.name, date: appointments.date, startTime: appointments.startTime,
       endTime: appointments.endTime, status: appointments.status, priceCents: appointments.priceCents,
@@ -36,7 +35,22 @@ export async function exportMyData(ctx: AppContext, auth: AuthContext) {
       .from(notifications).where(eq(notifications.userId, auth.userId)),
     db.select({ createdAt: sessions.createdAt, expiresAt: sessions.expiresAt, revokedAt: sessions.revokedAt, ip: sessions.ip, userAgent: sessions.userAgent })
       .from(sessions).where(eq(sessions.userId, auth.userId)),
+    // Profissional e gestor: vínculos, expediente e pausas (agendamentos atendidos são dados dos clientes da empresa)
+    db.select({ barberId: barbers.id, shop: shops.name, active: barbers.active, createdAt: barbers.createdAt })
+      .from(barbers).innerJoin(shops, eq(shops.id, barbers.shopId)).where(eq(barbers.userId, auth.userId)),
+    db.select({ shop: shops.name, active: shopManagers.active, createdAt: shopManagers.createdAt })
+      .from(shopManagers).innerJoin(shops, eq(shops.id, shopManagers.shopId)).where(eq(shopManagers.userId, auth.userId)),
+    db.select({ contentType: userPhotos.contentType, data: userPhotos.data }).from(userPhotos).where(eq(userPhotos.userId, auth.userId)),
   ]);
+  const barberIds = asProfessional.map((b) => b.barberId);
+  const [hours, myBreaks] = barberIds.length
+    ? await Promise.all([
+      db.select({ barberId: workingHours.barberId, weekday: workingHours.weekday, startTime: workingHours.startTime, endTime: workingHours.endTime })
+        .from(workingHours).where(inArray(workingHours.barberId, barberIds)),
+      db.select({ barberId: breaks.barberId, date: breaks.date, startTime: breaks.startTime, endTime: breaks.endTime, reason: breaks.reason })
+        .from(breaks).where(inArray(breaks.barberId, barberIds)),
+    ])
+    : [[], []];
   const messages = tickets.length
     ? await db.select({ ticketId: ticketMessages.ticketId, authorType: ticketMessages.authorType, body: ticketMessages.body, createdAt: ticketMessages.createdAt })
       .from(ticketMessages).where(inArray(ticketMessages.ticketId, tickets.map((t) => t.id))).orderBy(asc(ticketMessages.createdAt))
@@ -52,6 +66,11 @@ export async function exportMyData(ctx: AppContext, auth: AuthContext) {
     supportTickets: tickets.map((t) => ({ ...t, messages: messages.filter((m) => m.ticketId === t.id) })),
     notifications: myNotifications,
     sessions: mySessions,
+    professional: asProfessional.map((b) => ({
+      ...b, workingHours: hours.filter((h) => h.barberId === b.barberId), breaks: myBreaks.filter((x) => x.barberId === b.barberId),
+    })),
+    managerOf: asManager,
+    photo: photo[0] ? `data:${photo[0].contentType};base64,${Buffer.from(photo[0].data).toString('base64')}` : null,
   };
 }
 
@@ -76,7 +95,6 @@ export async function deleteMyAccount(ctx: AppContext, client: ClientInfo, auth:
 
   const now = new Date();
   const today = nowInBusinessTz(now);
-  const lockedHash = await hashPassword(randomBytes(32).toString('base64url'));
   await ctx.db.transaction(async (tx) => {
     // Agendamentos futuros são cancelados e liberam o horário
     await tx.update(appointments).set({ status: 'CANCELLED', cancelReason: 'CLIENT', cancelledAt: now, cancelledByUserId: user.id })
@@ -84,18 +102,7 @@ export async function deleteMyAccount(ctx: AppContext, client: ClientInfo, auth:
         eq(appointments.clientId, user.id), eq(appointments.status, 'CONFIRMED'),
         sql`(${appointments.date}, ${appointments.startTime}) > (${today.date}, ${minutesToTime(today.minutes)})`,
       ));
-    await tx.update(appointments).set({ clientName: 'Cliente removido', clientPhone: null, notes: null }).where(eq(appointments.clientId, user.id));
-    await tx.update(shopReviews).set({ comment: null }).where(eq(shopReviews.clientId, user.id));
-    await tx.delete(platformFeedbacks).where(eq(platformFeedbacks.userId, user.id));
-    await tx.delete(supportTickets).where(eq(supportTickets.userId, user.id)); // mensagens vão junto (cascade)
-    await tx.delete(notifications).where(eq(notifications.userId, user.id));
-    await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, user.id));
-    await tx.delete(userPhotos).where(eq(userPhotos.userId, user.id));
-    await tx.update(sessions).set({ revokedAt: now }).where(and(eq(sessions.userId, user.id), isNull(sessions.revokedAt)));
-    await tx.update(users).set({
-      name: 'Usuário removido', email: `removido-${user.id}@removido.invalid`, phone: null, photoUrl: null, description: null,
-      passwordHash: lockedHash, active: false, deactivatedAt: now, deactivationReason: 'SELF_DELETED',
-    }).where(eq(users.id, user.id));
+    await anonymizeUser(tx, user.id, 'SELF_DELETED', now);
     await writeAudit(tx, { actorType: 'USER', actorId: user.id, action: 'privacy.self_delete', entityType: 'user', entityId: user.id, ip: client.ip });
   });
 }

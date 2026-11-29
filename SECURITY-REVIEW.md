@@ -119,3 +119,32 @@ Rate limit compartilhado, SMTP real, CSP/HSTS no host dos frontends, `TRUST_PROX
 - **Exposição**: `GET /photos/:id` é público e a numeração é sequencial; só serve contas ativas de profissional/gestor (já visíveis a clientes no agendamento). Risco residual: enumeração dessas fotos.
 - **Retenção**: apaga agendamentos antigos (dados pessoais do cliente no registro). Verificado por teste puro o cálculo da data; o `DELETE` não foi executado. Avaliações ficam com serviço e data, sem o agendamento.
 - **Senha provisória exibida no ADM**: decisão do produto. É a mesma para todo gestor novo até a troca obrigatória; em produção deve ser definida em `DEFAULT_PASSWORD` (a API recusa subir com o valor de desenvolvimento) e idealmente trocada por convite/link de definição de senha. Quem tem acesso ao ADM vê a senha.
+
+## Revisão 2026-11-29 — SQL injection, segredos no front, RLS
+
+**Método:** leitura de todo o acesso a banco, do bundle compilado, do histórico do git e das rotas; testes de integração executados pela primeira vez, num PostgreSQL 18 local descartável (APP 30/30 com o papel restrito do RLS, ADM 16/16).
+
+**Sem achado:** SQL injection (todo `sql` do Drizzle é parametrizado; `sql.raw` só com constantes; `LIKE` escapado), segredos no front (só `VITE_*` públicas; bundle e histórico limpos), XSS, injeção em CSV, IDOR (todas as rotas com `:id` filtram pela empresa da sessão ou pelo dono), JWT, dependências de produção (`npm audit` sem alertas).
+
+| # | Achado | Severidade | Correção |
+|---|---|---|---|
+| 12 | Senha provisória igual para toda conta nova; todo gestor a conhecia e podia entrar antes do dono | Média/alta | Senha provisória única por conta (`generateTemporaryPassword`), mostrada uma vez; `/defaults` removido; migração 0004 invalida as senhas provisórias antigas |
+| 13 | Limite de tentativas em memória na Vercel (cada instância conta sozinha) | Média | Sem `REDIS_URL`, os limites de login/cadastro/recuperação vão para o Postgres (`rate_limits`, chave em SHA-256) |
+| 14 | Atrás do proxy da Netlify a API via o IP da Netlify para todos (limites coletivos; registros de acesso com IP errado) | Média | IP real lido de `x-nf-client-connection-ip` só com `x-nf-sign` válido (`NETLIFY_PROXY_SECRET`); IP desconhecido não junta usuários num contador |
+| 15 | Profissional podia apontar a foto (e o gestor a logo) para URL externa de rastreamento | Baixa | Só imagem enviada (data URL ou upload) |
+| 16 | Gestor vinculava conta existente de profissional sem aviso | Baixa | O profissional recebe aviso obrigatório e pode contestar pelo suporte |
+| 17 | Cadastro revela se o e-mail existe | Baixa | **Aceito**: esconder exige confirmação por e-mail (sem SMTP ainda) |
+| 18 | Ausência de RLS | — | RLS (migração 0005), abaixo |
+
+### RLS (migração 0005)
+- Papel `marqueaqui_app` (sem `BYPASSRLS`) com 31 políticas em 20 tabelas; sem acesso às tabelas do ADM. O dono do banco (`neondb_owner`, com `BYPASSRLS`) continua sem restrição: ADM e migrações não mudam.
+- Escopo por transação (`set_config` local): rotas `/staff` e `/manager` só veem a empresa ativa; notificações, chamados, feedback, perfil e conta só veem o próprio usuário. Rotas públicas, login, agendamento do cliente e jobs rodam sem escopo.
+- Protege contra **erro de autorização no código**. Não protege contra SQL injection (quem injeta SQL pode mudar o contexto).
+- Teste: `tests/rls.integration.test.ts` (dados da outra empresa invisíveis e recusados na gravação; rotas do gestor e manutenção funcionando com o papel restrito).
+
+### Para ativar em produção (nesta ordem)
+1. Aplicar as migrações 0004 e 0005 no Neon (`npm run db:migrate -w @marqueaqui/database`).
+2. No Neon: `ALTER ROLE marqueaqui_app WITH LOGIN PASSWORD '<senha forte>';` e trocar o `DATABASE_URL` do projeto `backend` na Vercel para esse usuário. O ADM continua com o dono.
+3. Na Vercel: `TRUST_PROXY=true`; `NETLIFY_PROXY_SECRET` (32+ caracteres). Na Netlify: a mesma variável (escopo Runtime) e descomentar `signed` em `app/frontend/netlify.toml`.
+4. Migrações futuras que criarem tabela usada pelo APP precisam de `GRANT` e política para `marqueaqui_app` (sem isso o APP recebe "permission denied").
+

@@ -1,5 +1,5 @@
 // Operações de conta reutilizadas por empresas e usuários, sempre dentro de uma transação.
-import { appointments, barbers, hashPassword, minutesToTime, nowInBusinessTz, shopManagers, users, workingHours, type DbOrTx, type UserRole } from '@marqueaqui/database';
+import { appointments, barbers, generateTemporaryPassword, hashPassword, minutesToTime, nowInBusinessTz, shopManagers, users, workingHours, type DbOrTx, type UserRole } from '@marqueaqui/database';
 import { and, count, eq, sql } from 'drizzle-orm';
 import { conflict } from '../utils/errors.ts';
 
@@ -23,16 +23,17 @@ export async function linkManager(db: DbOrTx, shopId: number, userId: number) {
 }
 
 /** Cria (ou reaproveita) a conta de gestor e a vincula à empresa. */
-export async function insertManagerAccount(db: DbOrTx, defaultPassword: string, shopId: number, input: { name: string; email: string; phone?: string | undefined }) {
+export async function insertManagerAccount(db: DbOrTx, shopId: number, input: { name: string; email: string; phone?: string | undefined }) {
   const existing = await findUserByEmail(db, input.email);
   if (existing) {
     if (existing.role !== 'MANAGER' || !existing.active) throw conflict('Este e-mail pertence a outra conta e não pode ser vinculado como gestor.', 'EMAIL_UNAVAILABLE');
     await linkManager(db, shopId, existing.id);
-    return { userId: existing.id, name: existing.name, email: existing.email, mustChangePassword: false };
+    return { userId: existing.id, name: existing.name, email: existing.email, mustChangePassword: false, temporaryPassword: null };
   }
-  const u = await insertUser(db, { ...input, role: 'MANAGER', password: defaultPassword, mustChangePassword: true });
+  const temporaryPassword = generateTemporaryPassword(); // só sai nesta resposta
+  const u = await insertUser(db, { ...input, role: 'MANAGER', password: temporaryPassword, mustChangePassword: true });
   await linkManager(db, shopId, u.id);
-  return { userId: u.id, name: u.name, email: u.email, mustChangePassword: true };
+  return { userId: u.id, name: u.name, email: u.email, mustChangePassword: true, temporaryPassword };
 }
 
 /** Vínculo de profissional com a empresa; cria expediente padrão apenas na primeira vez. */

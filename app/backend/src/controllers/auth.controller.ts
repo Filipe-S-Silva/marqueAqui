@@ -1,5 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import {
+  acceptTermsSchema,
   changePasswordSchema,
   deleteAccountSchema,
   forgotPasswordSchema,
@@ -21,7 +22,7 @@ import { requireAuth } from '../middlewares/authenticate.ts';
 export const REFRESH_COOKIE = 'mq_refresh';
 
 function clientInfo(req: FastifyRequest): ClientInfo {
-  return { ip: req.ip, userAgent: String(req.headers['user-agent'] ?? '').slice(0, 255) };
+  return { ip: req.clientIp, userAgent: String(req.headers['user-agent'] ?? '').slice(0, 255) };
 }
 
 function setRefreshCookie(req: FastifyRequest, reply: FastifyReply, result: AuthResult): void {
@@ -127,6 +128,11 @@ export async function resetPassword(req: FastifyRequest, reply: FastifyReply) {
   const input = parse(resetPasswordSchema, req.body);
   await authService.resetPassword(req.server.ctx, clientInfo(req), input);
   return ok(reply, null, 'Senha redefinida. Entre com a nova senha.');
+}
+
+export async function acceptTerms(req: FastifyRequest, reply: FastifyReply) {
+  parse(acceptTermsSchema, req.body);
+  return ok(reply, await authService.acceptTerms(req.server.ctx, clientInfo(req), requireAuth(req)), 'Termos aceitos.');
 }
 
 export async function exportMyData(req: FastifyRequest, reply: FastifyReply) {

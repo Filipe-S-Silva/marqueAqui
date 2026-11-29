@@ -126,7 +126,7 @@ export async function changePassword(ctx: AppContext, adminId: number, sessionId
     throw unprocessable('Senha atual incorreta.', 'CURRENT_PASSWORD_WRONG');
   }
   if (input.newPassword === input.currentPassword || input.newPassword === ctx.env.DEFAULT_PASSWORD) {
-    throw unprocessable('Escolha uma senha diferente da atual e da senha padrão.', 'PASSWORD_REUSE');
+    throw unprocessable('Escolha uma senha diferente da atual.', 'PASSWORD_REUSE');
   }
   await ctx.limiters.confirm.reset(key);
   await ctx.db.transaction(async (tx) => {

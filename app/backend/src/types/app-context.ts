@@ -29,7 +29,8 @@ export interface AppContext {
 }
 
 export interface ClientInfo {
-  ip: string;
+  /** null: atrás do proxy sem IP confiável; limites por IP são pulados (ver utils/client-ip.ts) */
+  ip: string | null;
   userAgent: string;
 }
 

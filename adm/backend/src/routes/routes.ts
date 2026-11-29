@@ -20,7 +20,6 @@ export async function routes(app: FastifyInstance): Promise<void> {
   app.get('/audit', pre, c.auditList);
   app.post('/announcements', pre, c.announcementSend);
 
-  app.get('/defaults', pre, c.defaults);
   app.get('/feedbacks', pre, c.feedbackList);
   app.post('/feedbacks/:id/status', pre, c.feedbackStatus);
   app.get('/tickets', pre, c.ticketList);
@@ -47,6 +46,10 @@ export async function routes(app: FastifyInstance): Promise<void> {
   app.post('/users/:id/reset-password', pre, c.userResetPassword);
   app.post('/users/:id/revoke-sessions', pre, c.userRevokeSessions);
   app.post('/users/:id/unlock', pre, c.userUnlock);
+  app.post('/users/:id/anonymize', pre, c.userAnonymize);
+  // Pedidos de titulares sem conta (clientes de balcão), pelo telefone
+  app.get('/privacy/walk-in', pre, c.walkInSearch);
+  app.post('/privacy/walk-in/anonymize', pre, c.walkInAnonymize);
 
   app.get('/admins', pre, c.adminList);
   app.post('/admins', pre, c.adminCreate);

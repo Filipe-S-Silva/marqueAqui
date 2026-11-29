@@ -74,7 +74,7 @@ export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
 export interface SessionUser {
   id: number; name: string; email: string; phone: string | null; role: 'CLIENT' | 'PROFESSIONAL' | 'MANAGER';
-  photoUrl: string | null; description: string | null; mustChangePassword: boolean; createdAt: string;
+  photoUrl: string | null; description: string | null; mustChangePassword: boolean; termsAccepted: boolean; createdAt: string;
 }
 export interface ShopLink { id: number; name: string; barberId: number | null }
 

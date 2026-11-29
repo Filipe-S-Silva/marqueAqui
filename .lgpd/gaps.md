@@ -1,59 +1,85 @@
 # Gaps LGPD — MarqueAqui
 
-Data: 2026-11-21 · Base: `.lgpd/discovery.md`. "Lei" = exigência expressa; "Boa prática" = controle recomendado.
+Data: 2026-11-21 · Revisado: 2026-11-29 · Base: `.lgpd/discovery.md`. "Lei" = exigência expressa; "Boa prática" = controle recomendado.
 
 ## Matriz de gap analysis
 
 | Dimensão | Status | Evidência | Tipo |
 |---|---|---|---|
-| Inventário de dados e cookies/SDKs | PARCIAL | Levantado em discovery.md; falta `data-map.md` formal | Técnica + Governança |
-| Base legal por atividade (Arts. 7º/11) | GAP | Nada documentado | Jurídica |
-| Encarregado (Res. 18/2024) ou canal ATPP (Res. 2/2022, Art. 11) | GAP | Nenhum contato publicado | Organizacional + Web |
-| Direitos do titular / DSAR (Arts. 18–19) | GAP | Sem exclusão de conta, exportação ou canal; titulares de balcão sem acesso | Técnica + Operacional |
-| Consentimento | N/A provável | Atividades centrais cabem em execução de contrato (Art. 7º, V); confirmar em L3 | Jurídica |
-| Criptografia em trânsito / repouso | PARCIAL | HTTPS/HSTS e TOTP cifrado OK; criptografia do banco depende do provedor | Infra (validação externa) |
-| Trilha de auditoria sem PII | OK (no código) | metadata só com contagens/campos | — |
-| Retenção, bloqueio e eliminação (Arts. 15–16) | PARCIAL | Agendamentos 3 meses OK; usuários inativos, sessões, auditoria, avaliações, chamados e notificações sem prazo | Técnica + Jurídica |
-| Terceiros por papel + contratos (Art. 39) | VALIDAÇÃO EXTERNA | Vercel, Netlify, banco, Upstash, Google Fonts | Contratual |
-| Transferência internacional (Art. 33) | VALIDAÇÃO EXTERNA | Vercel sem `regions` (EUA por padrão); Google Fonts (EUA) | Contratual + Infra |
-| Runbook e registro de incidentes (Res. 15/2024) | GAP | Inexistente | Operacional |
-| Política de privacidade (Art. 9º) | GAP | Inexistente | Jurídica + Web |
-| ECA Digital (Lei 15.211/2025) | A DECIDIR | Não é categoria presumida; cadastro aberto sem aferição de idade | Produto + Jurídica |
+| Inventário de dados e cookies/SDKs | OK (minuta) | `data-map.md` | Técnica + Governança |
+| Base legal por atividade (Arts. 7º/11) | OK (minuta) | `legal-basis.md` + LIAs em `lia/` | Jurídica |
+| Encarregado (Res. 18/2024) ou canal ATPP (Res. 2/2022, Art. 11) | PARCIAL | `encarregado.md`; link no rodapé e na política, mas `VITE_PRIVACY_EMAIL` e nome do responsável ainda são placeholders | Organizacional + Web |
+| Direitos do titular / DSAR (Arts. 18–19) | OK (no código) | Autoatendimento (exportar/excluir); ADM anonimiza contas e dados de balcão; `dsar/workflow.md` | Técnica + Operacional |
+| Consentimento | N/A | Nenhuma atividade depende de consentimento (`legal-basis.md`) | Jurídica |
+| Criptografia em trânsito / repouso | OK (no código) | `security/encryption.md`: TLS com certificado verificado até o banco (corrigido 2026-11-29); repouso no Neon a confirmar | Técnica + validação externa |
+| Segurança de acesso (RLS, senhas provisórias, limites, IP real) | OK (no código, ativar em produção) | `SECURITY-REVIEW.md`, revisão 2026-11-29 | Técnica |
+| Trilha de auditoria sem PII | OK (no código) | `security/audit-logging.md`; hash chain não adotada (proporcionalidade, risco aceito) | — |
+| Retenção, bloqueio e eliminação (Arts. 15–16) | OK (no código) | `retention.md`: todos os dados com prazo; **só roda em produção com `CRON_SECRET` (R3)** | Técnica |
+| Terceiros por papel + contratos (Art. 39) | VALIDAÇÃO EXTERNA | `vendors/*.md` com papel e tier; DPAs públicos a arquivar | Contratual |
+| Transferência internacional (Art. 33) | **GAP BLOQUEANTE** | `transfers/README.md`: EUA sem adequação; DPAs sem as cláusulas da ANPD; escolher caminho antes de dados reais | Contratual + Infra |
+| Runbook e registro de incidentes (Res. 15/2024) | PARCIAL | runbook revisado, modelos ANPD/titular em `incidents/templates/`; papéis e contatos a preencher | Operacional |
+| Política de privacidade (Art. 9º) | PARCIAL | Minuta em /privacidade com prazos, fornecedores e EUA; placeholders; sem revisão jurídica | Jurídica + Web |
+| ROPA (Art. 37) | OK (minuta ⏸) | `ROPA.md`, modelo simplificado ATPP | Governança |
+| RIPD (Art. 38) | OK (preventivo ⏸) | `RIPD/ripd-agendamentos.md`; não obrigatório hoje; riscos residuais T6 e T8 | Governança |
+| ECA Digital (Lei 15.211/2025) | AVALIADO (preliminar) | `eca-digital.md`: não aplicável por falta do critério III; contas só 18+ | Produto + Jurídica |
+
+## Revisão 2026-11-29 — achados
+
+### P0 — a política publicada prometia o que o código não fazia (Art. 6º, VI; Art. 9º)
+R1. ✅ Agendamentos de qualquer status apagados após 3 meses.
+R2. ✅ Registros de acesso: `purgeAccessLogs` (sessões, tokens, IP da auditoria após 6 meses).
+R3. ⏳ **`CRON_SECRET` precisa existir na Vercel.** Sem ele, `/internal/maintenance` responde 404 e nenhuma retenção roda em produção. Validação externa (leitura das variáveis da Vercel não autorizada nesta sessão).
+R4. ✅ Avaliações públicas avisadas no diálogo e na política.
+R5. ⏳ **Placeholders no ar:** `RESPONSIBLE` e `VITE_PRIVACY_EMAIL` (canal obrigatório para ATPP).
+
+### P1
+R6. ✅ ADM: "Anonimizar dados pessoais" na conta (após desativar) e busca/anonimização de clientes de balcão pelo telefone. Lógica compartilhada em `packages/database/src/privacy.ts`.
+R7. ✅ ADM não reativa conta anonimizada (`isAnonymized`).
+R8. ✅ Novo aceite: `termsAccepted` no usuário, `POST /auth/accept-terms` e `TermsDialog` obrigatório no portal (contas criadas pela equipe e mudança de `TERMS_VERSION`).
+R9. ✅ Testes de integração (aceite, exportação, exclusão, RLS, anonimização no ADM) executados em 2026-11-29 num PostgreSQL 18 local: APP 30/30 com o papel restrito, ADM 16/16.
+R10. ✅ Contas desativadas há 6 meses são anonimizadas pela retenção.
+
+### P2
+R11. ✅ Exportação inclui vínculos de profissional/gestor, expediente, pausas e a foto.
+R12. ✅ Exportações CSV/DOC do gestor e do ADM registradas na auditoria.
 
 ## P0 — Exposição imediata / regulatória alta
 
-> 2026-11-21: itens 1, 2, 3, 4, 4b implementados no código; 7 com runbook em `incidents/`. Pendentes: 5 (definir e-mail do canal e nome do responsável pessoa física nas páginas; CNPJ quando formalizar), 6 (revisão jurídica da minuta em `app/frontend/src/features/legal/LegalPages.tsx`), aplicar a migração `0003` antes do deploy.
+> 2026-11-29: itens de engenharia 1–4b concluídos. Pendentes: 5 (e-mail do canal e nome do responsável), 6 (revisão jurídica da minuta).
 
 ### Engenharia (repositório)
-1. **Exclusão de conta e acesso aos dados** (Lei — Art. 18, II, V e VI; Art. 19). Endpoint autenticado `DELETE /profile` (anonimizar `users`, apagar foto, sessões, tokens; manter agendamentos/avaliações só pelo prazo justificado) e `GET /profile/export` (JSON). Tela no perfil.
-2. **E-mail do usuário no log de produção** (Lei — Art. 46, segurança). [mailer.ts:10](../app/backend/src/plugins/mailer.ts): remover `to` do `log.warn`. Adicionar `req.headers.cookie` ao `redact` do ADM.
-3. **Busca de cliente por e-mail entre empresas** (Lei — Art. 6º, III necessidade). [scheduling.service.ts:304](../app/backend/src/services/scheduling.service.ts): limitar a clientes que já têm agendamento na empresa, ou devolver só `id` + nome sem foto/data de cadastro.
-4. **Aviso de privacidade no cadastro e no agendamento de balcão** (Lei — Art. 9º). Link para a política no `RegisterPage` e no rodapé da landing; aviso curto ao gravar cliente de balcão.
-
-4b. **Menores de idade** (Lei — Art. 14 LGPD + capacidade civil): produto usado por menores (confirmado em 2026-11-21). Definir quem pode ter conta (recomendado: titular da conta 18+, menor atendido pela conta do responsável ou no balcão) e registrar a avaliação de melhor interesse e do ECA Digital em `.lgpd/eca-digital.md`.
+1. ✅ Exclusão de conta e acesso aos dados.
+2. ✅ E-mail fora do log de produção; `cookie` redigido no ADM.
+3. ✅ Busca de cliente minimizada e auditada.
+4. ✅ Aviso de privacidade no cadastro, no rodapé e no balcão.
+4b. ✅ Menores: contas só 18+, avaliação em `eca-digital.md`.
 
 ### Jurídico / Organizacional
-5. **Canal de privacidade** (Lei — Art. 41 ou Res. 2/2022, Art. 11): e-mail dedicado publicado no site; designar Encarregado se não for ATPP.
-6. **Política de privacidade v1** (Lei — Art. 9º): após ROPA (L11–L13).
-7. **Runbook de incidente** (Lei — Res. 15/2024, Arts. 6º e 10): prazo de 3 dias úteis (6 se ATPP elegível) e registro interno por 5 anos.
+5. ⏳ **Canal de privacidade**: criar o e-mail, preencher `VITE_PRIVACY_EMAIL` na Netlify e `RESPONSIBLE` no código.
+6. ⏳ **Revisão jurídica** da Política, dos Termos, do ROPA e das LIAs.
+7. ✅ Runbook de incidente (preencher papéis e contatos).
 
 ## P1 — Fundamentos e contratos
 
 ### Engenharia
-8. **Sessões expiradas nunca apagadas** (Lei — Art. 15/16, necessidade): `deleteExpiredSessions` existe em [auth.repository.ts:135](../app/backend/src/repositories/auth.repository.ts) mas não é chamado; incluir no `/internal/maintenance` junto com tokens de redefinição vencidos.
-9. **Prazos de retenção para o restante** (Lei — Art. 15): usuários desativados (anonimizar após N meses), `audit_logs`/`admin_audit`, notificações lidas, chamados fechados, feedbacks arquivados, avaliações (desvincular `client_id` após X).
-10. **Google Fonts** (Lei — Art. 33 + transparência): hospedar as fontes localmente (`@fontsource/*` ou arquivos em `public/`) elimina a transferência de IP ao Google e simplifica a CSP.
-11. **Banco no Neon `us-east-2` (EUA)** (visto no `.env` local): transferência internacional confirmada. Avaliar migrar o banco para São Paulo (`sa-east-1`) junto com a Vercel em `gru1`.
-11b. **Região da Vercel**: definir `"regions": ["gru1"]` em `vercel.json` se o banco estiver no Brasil (reduz transferência internacional; também latência).
+8. ✅ Sessões e tokens vencidos apagados na manutenção.
+9. ✅ Prazos para o restante (`retention.md`): contas desativadas, notificações, feedbacks, chamados, pausas, auditoria (5 anos).
+10. ✅ Fontes servidas pelo próprio site (`@fontsource-variable/*`); CSP sem Google.
+11. ⏳ **Bloqueante:** banco no Neon `us-east-2` (EUA) sem mecanismo do Art. 33. Caminhos em `transfers/README.md`: cláusulas da ANPD com cada fornecedor, mover para a UE (adequação) ou para o Brasil (reduz).
+11b. ⏳ Região da Vercel `gru1`: só junto com o banco no Brasil.
 
 ### Jurídico / Organizacional
-12. Mapa de dados formal + base legal por atividade (L2–L3). Papel do MarqueAqui provavelmente **operador** para os dados de clientes de cada estabelecimento e **controlador** para contas da plataforma — decisão jurídica que muda contratos e política.
-13. Contratos/DPAs e mecanismo de transferência (cláusulas-padrão Res. 19/2024 para EUA) com Vercel, Netlify, banco e Upstash.
-14. Termos com os estabelecimentos definindo quem é controlador dos dados dos clientes de balcão e das exportações CSV.
+12. ✅ (minuta) Mapa de dados e base legal. ⏳ Decidir o papel (controlador/operador) nos dados de balcão e nos relatórios.
+13. ⏳ Arquivar os DPAs públicos (Neon, Vercel, Netlify) com data e pedir as cláusulas da ANPD (modelo de e-mail em `transfers/README.md`). Confirmar se `REDIS_URL` está em uso.
+14. ⏳ Termos com os estabelecimentos (B2B): quem é controlador dos clientes de balcão e das exportações.
 
 ## P2 — Maturidade
 
-15. Fotos: id não sequencial (UUID/hash) em `/photos/:id` para evitar enumeração.
-16. Exportações (gestor e ADM): registrar em auditoria quem exportou, quantas linhas e quando.
-17. Texto livre (notas, chamados): aviso "não informe dados de saúde" no campo.
-18. Avaliar ECA Digital e base legal para adolescentes (clientes de salão podem ser menores; cadastro aberto sem idade).
+15. Risco aceito: `/photos/:id` é enumerável, mas só há fotos de profissionais e gestores, que já são públicas na vitrine.
+16. ✅ Exportações auditadas.
+17. ✅ Aviso "não informe dados de saúde" nos campos livres (avaliação, chamado, feedback, motivo de pausa).
+18. ✅ ECA Digital avaliado.
+19. Botão para o cliente apagar a própria avaliação (hoje pelo canal).
+20. ✅ RIPD preventivo feito (aprovação pendente).
+21. ✅ Testes de integração rodaram (ver R9). Para repetir: banco de teste migrado + `TEST_DATABASE_URL` (papel `marqueaqui_app`) e `TEST_DATABASE_OWNER_URL`.
+22. Guardar cópia dos peppers (`PASSWORD_PEPPER`, `ADMIN_EMAIL_PEPPER`) num cofre fora da Vercel.

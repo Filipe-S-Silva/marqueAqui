@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { Field } from '@/components/common/Field';
+import { TemporaryPasswordDialog, useRouteTemporaryPassword } from '@/components/common/TemporaryPassword';
 import { Alert, ErrorState, PageLoading } from '@/components/common/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,7 +15,7 @@ import { formatDate } from '@/lib/format';
 import { ROLE_LABEL } from './UsersList';
 
 interface Sess { id: string; createdAt: string; expiresAt: string; ip: string | null; userAgent: string | null }
-interface U { security: { failedLoginAttempts: number; locked: boolean; lockedUntil: string | null; sessions: Sess[] }; id: number; name: string; email: string; phone: string | null; role: string; active: boolean; createdAt: string; lastLoginAt: string | null; mustChangePassword: boolean; shops: Array<{ id: number; name: string; as: string }> }
+interface U { security: { failedLoginAttempts: number; locked: boolean; lockedUntil: string | null; sessions: Sess[] }; id: number; name: string; email: string; phone: string | null; role: string; active: boolean; anonymized: boolean; createdAt: string; lastLoginAt: string | null; mustChangePassword: boolean; shops: Array<{ id: number; name: string; as: string }> }
 
 export function UserDetail() {
   const { id } = useParams();
@@ -25,6 +26,8 @@ export function UserDetail() {
   const [shopId, setShopId] = useState('');
   const [resetEmail, setResetEmail] = useState('');
   const [err, setErr] = useState<string | null>(null);
+  const [routeTemp, clearRouteTemp] = useRouteTemporaryPassword();
+  const [temp, setTemp] = useState<string | null>(null);
 
   useEffect(() => { if (r.data) setF({ name: r.data.name, phone: r.data.phone ?? '', role: r.data.role }); }, [r.data]);
   if (r.error) return <ErrorState message={r.error} onRetry={r.reload} />;
@@ -54,12 +57,15 @@ export function UserDetail() {
     e.preventDefault();
     if (!resetEmail.includes('@')) { setErr('Digite o e-mail da conta para conferência.'); return; }
     setErr(null);
-    confirm(`Redefinir a senha de ${u.name} para a padrão? A troca será exigida no próximo acesso e as sessões serão encerradas.`,
-      (adminPassword) => api.post(`/users/${u.id}/reset-password`, { adminPassword, email: resetEmail }), () => { setResetEmail(''); done('Senha redefinida.')(); });
+    confirm(`Gerar uma senha provisória para ${u.name}? A troca será exigida no próximo acesso e as sessões serão encerradas.`,
+      (adminPassword) => api.post<{ temporaryPassword: string }>(`/users/${u.id}/reset-password`, { adminPassword, email: resetEmail }).then((x) => setTemp(x.temporaryPassword)),
+      () => { setResetEmail(''); done('Senha provisória gerada.')(); });
   }
   const revokeSessions = () => confirm(`Encerrar todas as sessões de ${u.name}? Ele(a) terá de entrar de novo.`,
     (adminPassword) => api.post(`/users/${u.id}/revoke-sessions`, { adminPassword }), done('Sessões encerradas.'));
   const unlock = () => confirm(`Desbloquear a conta de ${u.name}?`, (adminPassword) => api.post(`/users/${u.id}/unlock`, { adminPassword }), done('Conta desbloqueada.'));
+  const anonymize = () => confirm(`Anonimizar ${u.name}? Nome, e-mail, telefone, foto, chamados, feedbacks e comentários serão removidos. Não pode ser desfeito.`,
+    (adminPassword) => api.post(`/users/${u.id}/anonymize`, { adminPassword }), done('Dados pessoais removidos.'));
   function toggle() {
     const next = !u.active;
     confirm(next ? `Reativar ${u.name}?` : `Desativar ${u.name}? Agendamentos futuros serão cancelados e as sessões encerradas.`,
@@ -75,7 +81,7 @@ export function UserDetail() {
           <p className="text-sm text-muted-foreground">{u.email} · cadastro em {formatDate(u.createdAt.slice(0, 10))}{u.lastLoginAt ? ` · último acesso ${formatDate(u.lastLoginAt.slice(0, 10))}` : ''}</p>
           <div className="mt-1 flex gap-2"><Badge tone={u.active ? 'success' : 'neutral'}>{u.active ? 'Ativo' : 'Inativo'}</Badge><Badge>{ROLE_LABEL[u.role] ?? u.role}</Badge>{u.mustChangePassword && <Badge tone="warning">Troca de senha pendente</Badge>}</div>
         </div>
-        <Button variant={u.active ? 'outline' : 'default'} onClick={toggle}>{u.active ? 'Desativar' : 'Reativar'}</Button>
+        {!u.anonymized && <Button variant={u.active ? 'outline' : 'default'} onClick={toggle}>{u.active ? 'Desativar' : 'Reativar'}</Button>}
       </div>
       {err && <Alert tone="error">{err}</Alert>}
       <form onSubmit={save} noValidate>
@@ -127,14 +133,26 @@ export function UserDetail() {
         </CardContent>
       </Card>
       <Card>
+        <CardHeader><CardTitle>Exclusão a pedido do titular (LGPD)</CardTitle></CardHeader>
+        <CardContent className="grid gap-3 text-sm">
+          {u.anonymized ? <p className="text-muted-foreground">Conta anonimizada: os dados pessoais já foram removidos.</p> : (
+            <>
+              <p className="text-muted-foreground">Use quando o titular pedir a exclusão pelo canal de privacidade (prazo de até 15 dias). Desative a conta antes: a desativação cancela a agenda futura e avisa os afetados.</p>
+              <div><Button size="sm" variant="outline" disabled={u.active} onClick={anonymize}>Anonimizar dados pessoais</Button></div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+      <Card>
         <CardHeader><CardTitle>Redefinir senha</CardTitle></CardHeader>
         <CardContent>
           <form onSubmit={reset} className="flex flex-wrap items-end gap-2" noValidate>
             <Field label="E-mail da conta (conferência)"><Input type="email" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)} /></Field>
-            <Button type="submit" variant="outline">Redefinir para a senha padrão</Button>
+            <Button type="submit" variant="outline">Gerar senha provisória</Button>
           </form>
         </CardContent>
       </Card>
+      <TemporaryPasswordDialog password={temp ?? routeTemp} onClose={() => { setTemp(null); clearRouteTemp(); }} />
     </div>
   );
 }

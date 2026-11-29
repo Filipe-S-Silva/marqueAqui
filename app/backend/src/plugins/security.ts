@@ -30,7 +30,8 @@ export async function registerSecurity(app: FastifyInstance): Promise<void> {
 
   app.addHook('onRequest', async (req) => {
     if (req.url === '/health') return;
-    const r = await limiters.global.hit(req.ip);
+    if (!req.clientIp) return; // IP desconhecido atrás do proxy: não junta todos os usuários num contador só
+    const r = await limiters.global.hit(req.clientIp);
     if (r.limited) throw tooManyRequests(r.retryAfterSeconds);
   });
 

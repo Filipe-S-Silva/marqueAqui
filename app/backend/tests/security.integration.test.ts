@@ -168,4 +168,41 @@ suite('APP: segurança (integração)', () => {
     await app.inject({ method: 'POST', url: '/auth/logout', headers: { ...auth(t), 'x-requested-with': 'marqueaqui' } });
     assert.equal((await app.inject({ method: 'GET', url: '/auth/me', headers: auth(t) })).statusCode, 401);
   });
+  /* -------------------------------------------------- LGPD: direitos do titular */
+
+  it('LGPD: cadastro grava o aceite da versão vigente dos termos', async () => {
+    const me = await app.inject({ method: 'GET', url: '/auth/me', headers: auth() });
+    assert.equal(me.json().data.user.termsAccepted, true);
+  });
+
+  it('LGPD: novo aceite exige maioridade e aceite explícitos', async () => {
+    const half = await app.inject({ method: 'POST', url: '/auth/accept-terms', headers: auth(), payload: { acceptTerms: true } });
+    assert.equal(half.statusCode, 400);
+    const full = await app.inject({ method: 'POST', url: '/auth/accept-terms', headers: auth(), payload: { acceptTerms: true, isAdult: true } });
+    assert.equal(full.statusCode, 200, full.body);
+  });
+
+  it('LGPD: exportação devolve os dados do próprio titular, sem hash de senha', async () => {
+    assert.equal((await app.inject({ method: 'GET', url: '/auth/account/export' })).statusCode, 401);
+    const r = await app.inject({ method: 'GET', url: '/auth/account/export', headers: auth() });
+    assert.equal(r.statusCode, 200, r.body);
+    const d = r.json().data;
+    assert.equal(d.profile.email, mail('a'));
+    assert.ok(Array.isArray(d.appointments) && Array.isArray(d.sessions));
+    assert.doesNotMatch(r.body, /passwordHash|\$argon2/);
+  });
+
+  it('LGPD: exclusão exige a senha, anonimiza a conta e encerra o acesso', async () => {
+    const email = mail('del');
+    assert.equal((await app.inject({ method: 'POST', url: '/auth/register', payload: { name: 'Cliente Del', email, password: PASSWORD, acceptTerms: true, isAdult: true } })).statusCode, 201);
+    const t = (await app.inject({ method: 'POST', url: '/auth/login', payload: { email, password: PASSWORD } })).json().data.accessToken as string;
+    const wrong = await app.inject({ method: 'POST', url: '/auth/account/delete', headers: auth(t), payload: { password: 'errada-errada-1' } });
+    assert.equal(wrong.statusCode, 422);
+    const del = await app.inject({ method: 'POST', url: '/auth/account/delete', headers: auth(t), payload: { password: PASSWORD } });
+    assert.equal(del.statusCode, 200, del.body);
+    assert.equal((await app.inject({ method: 'GET', url: '/auth/me', headers: auth(t) })).statusCode, 401);
+    assert.equal((await app.inject({ method: 'POST', url: '/auth/login', payload: { email, password: PASSWORD } })).statusCode, 401);
+    // O e-mail fica livre: um novo cadastro com ele funciona
+    assert.equal((await app.inject({ method: 'POST', url: '/auth/register', payload: { name: 'Cliente Novo', email, password: PASSWORD, acceptTerms: true, isAdult: true } })).statusCode, 201);
+  });
 });

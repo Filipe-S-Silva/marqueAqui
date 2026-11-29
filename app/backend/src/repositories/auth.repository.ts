@@ -176,3 +176,7 @@ export async function updateProfile(
 ): Promise<void> {
   await db.update(users).set(v).where(eq(users.id, userId));
 }
+
+export async function setTermsAccepted(db: DbOrTx, userId: number, version: string): Promise<void> {
+  await db.update(users).set({ termsVersion: version, termsAcceptedAt: new Date() }).where(eq(users.id, userId));
+}

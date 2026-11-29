@@ -1,6 +1,7 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { ShopAvatar } from '@/components/common/Logo';
 import { Field } from '@/components/common/Field';
+import { TemporaryPasswordDialog } from '@/components/common/TemporaryPassword';
 import { Alert, ErrorState, PageLoading } from '@/components/common/states';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -54,18 +55,22 @@ export function ShopPage() {
     e.preventDefault();
     setBusy(true); setError(null); setErrors({});
     try {
-      await api.patch('/manager/shop', { name: f.name, description: f.description, address: f.address, phone: f.phone, logoUrl: f.logoUrl || null });
+      // Logo só vai quando muda: uma URL https antiga (definida pelo ADM) não passa mais na validação
+      const logoChanged = f.logoUrl !== (info.data?.shop.logoUrl ?? '');
+      await api.patch('/manager/shop', { name: f.name, description: f.description, address: f.address, phone: f.phone, ...(logoChanged ? { logoUrl: f.logoUrl || null } : {}) });
       toast.push('success', 'Empresa atualizada.');
       info.reload();
     } catch (err) { setErrors(fieldErrors(err)); setError(errorMessage(err)); } finally { setBusy(false); }
   }
 
+  const [temp, setTemp] = useState<string | null>(null);
   async function addManager(e: FormEvent) {
     e.preventDefault();
     setMgrBusy(true);
     try {
-      await api.post('/manager/managers', { name: mgr.name, email: mgr.email, ...(mgr.phone ? { phone: mgr.phone } : {}) });
-      toast.push('success', 'Gestor adicionado. Se a conta é nova, a senha inicial é a padrão e deve ser trocada no primeiro acesso.');
+      const r = await api.post<{ temporaryPassword: string | null }>('/manager/managers', { name: mgr.name, email: mgr.email, ...(mgr.phone ? { phone: mgr.phone } : {}) });
+      toast.push('success', 'Gestor adicionado.');
+      setTemp(r.temporaryPassword);
       setMgr({ name: '', email: '', phone: '' });
       mgrs.reload();
     } catch (err) { toast.push('error', errorMessage(err)); } finally { setMgrBusy(false); }
@@ -111,6 +116,7 @@ export function ShopPage() {
           </form>
         </CardContent>
       </Card>
+      <TemporaryPasswordDialog password={temp} onClose={() => setTemp(null)} />
     </div>
   );
 }

@@ -6,5 +6,7 @@ declare module 'fastify' {
   }
   interface FastifyRequest {
     auth?: AuthContext;
+    /** IP real do visitante (null quando desconhecido atrás do proxy); preenchido no onRequest */
+    clientIp: string | null;
   }
 }

@@ -1,4 +1,4 @@
-import { DefaultPassword } from '@/components/common/DefaultPassword';
+import { TemporaryPasswordDialog, useRouteTemporaryPassword } from '@/components/common/TemporaryPassword';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { Field } from '@/components/common/Field';
@@ -23,6 +23,8 @@ export function ShopDetail() {
   const [f, setF] = useState({ name: '', description: '', address: '', phone: '', logoUrl: '' });
   const [m, setM] = useState({ name: '', email: '', phone: '' });
   const [err, setErr] = useState<string | null>(null);
+  const [routeTemp, clearRouteTemp] = useRouteTemporaryPassword();
+  const [temp, setTemp] = useState<string | null>(null);
 
   useEffect(() => {
     const s = r.data?.shop;
@@ -59,7 +61,8 @@ export function ShopDetail() {
     if (m.name.trim().length < 2 || !m.email.includes('@')) { setErr('Informe nome e e-mail do gestor.'); return; }
     setErr(null);
     confirm(`Adicionar ${m.name} como gestor de ${shop.name}?`,
-      (adminPassword) => api.post(`/shops/${shop.id}/managers`, { adminPassword, name: m.name, email: m.email, ...(m.phone ? { phone: m.phone } : {}) }),
+      (adminPassword) => api.post<{ temporaryPassword: string | null }>(`/shops/${shop.id}/managers`, { adminPassword, name: m.name, email: m.email, ...(m.phone ? { phone: m.phone } : {}) })
+        .then((x) => setTemp(x.temporaryPassword)),
       () => { setM({ name: '', email: '', phone: '' }); done('Gestor adicionado.')(); });
   }
 
@@ -107,7 +110,7 @@ export function ShopDetail() {
               </li>
             ))}
           </ul>
-          <div className="mb-3"><DefaultPassword /></div>
+          <p className="mb-3 text-sm text-muted-foreground">Gestor sem conta recebe uma senha provisória única, mostrada uma vez. Se o e-mail já tem conta de gestor, a senha dele não muda.</p>
           <form onSubmit={addManager} className="grid gap-3 sm:grid-cols-4 sm:items-end" noValidate>
             <Field label="Nome"><Input value={m.name} onChange={(e) => setM({ ...m, name: e.target.value })} /></Field>
             <Field label="E-mail"><Input type="email" value={m.email} onChange={(e) => setM({ ...m, email: e.target.value })} /></Field>
@@ -116,6 +119,7 @@ export function ShopDetail() {
           </form>
         </CardContent>
       </Card>
+      <TemporaryPasswordDialog password={temp ?? routeTemp} onClose={() => { setTemp(null); clearRouteTemp(); }} />
     </div>
   );
 }

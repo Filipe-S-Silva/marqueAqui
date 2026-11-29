@@ -656,3 +656,19 @@ export const userPhotos = pgTable('user_photos', {
   sizeBytes: integer('size_bytes').notNull(),
   updatedAt: updatedAt(),
 });
+
+/* ------------------------------------------------------- limite de tentativas */
+
+/**
+ * Contadores do limitador de tentativas quando não há Redis (Vercel serverless: memória não é compartilhada
+ * entre instâncias). A chave é SHA-256 de "limitador:chave", então nenhum IP ou e-mail fica em claro.
+ */
+export const rateLimits = pgTable(
+  'rate_limits',
+  {
+    key: varchar('key', { length: 64 }).primaryKey(),
+    hits: integer('hits').notNull(),
+    resetAt: timestamp('reset_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [index('rate_limits_reset_idx').on(t.resetAt)],
+);

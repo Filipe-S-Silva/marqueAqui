@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Field } from '@/components/common/Field';
+import { TemporaryPasswordDialog } from '@/components/common/TemporaryPassword';
 import { Alert, EmptyState, ErrorState, PageLoading } from '@/components/common/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -36,7 +37,10 @@ export function AdminsPage() {
     const target = edit;
     confirm(`Renomear o administrador para ${target.name}?`, (adminPassword) => api.patch(`/admins/${target.id}`, { adminPassword, name: target.name }), () => { setEdit(null); done('Nome atualizado.')(); });
   }
-  const reset = (a: A) => confirm(`Redefinir a senha de ${a.name} para a padrão?`, (adminPassword) => api.post(`/admins/${a.id}/reset-password`, { adminPassword }), done('Senha redefinida.'));
+  const [temp, setTemp] = useState<string | null>(null);
+  const reset = (a: A) => confirm(`Gerar uma senha provisória para ${a.name}? As sessões dele serão encerradas.`,
+    (adminPassword) => api.post<{ temporaryPassword: string }>(`/admins/${a.id}/reset-password`, { adminPassword }).then((x) => setTemp(x.temporaryPassword)),
+    done('Senha provisória gerada.'));
   const revoke = (a: A) => confirm(`Encerrar todas as sessões de ${a.name}?`, (adminPassword) => api.post(`/admins/${a.id}/revoke-sessions`, { adminPassword }), done('Sessões encerradas.'));
   const resetTwoFactor = (a: A) => confirm(`Remover o 2FA de ${a.name}? Use quando ele(a) perder o dispositivo e os códigos de recuperação. As sessões serão encerradas.`, (adminPassword) => api.post(`/admins/${a.id}/reset-2fa`, { adminPassword }), done('2FA removido.'));
   const unlock = (a: A) => confirm(`Desbloquear a conta de ${a.name}?`, (adminPassword) => api.post(`/admins/${a.id}/unlock`, { adminPassword }), done('Conta desbloqueada.'));
@@ -85,6 +89,7 @@ export function AdminsPage() {
             ))}
           </ul>
         )}
+      <TemporaryPasswordDialog password={temp} onClose={() => setTemp(null)} />
     </div>
   );
 }

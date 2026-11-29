@@ -1,4 +1,3 @@
-import { DefaultPassword } from '@/components/common/DefaultPassword';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { Field } from '@/components/common/Field';
@@ -24,13 +23,13 @@ export function NewShopPage() {
     setLocalError(null);
     confirm(`Cadastrar a empresa ${f.name} com o gestor ${f.mName}?`, async (adminPassword) => {
       try {
-        const r = await api.post<{ shop: { id: number } }>('/shops', {
+        const r = await api.post<{ shop: { id: number }; manager: { temporaryPassword: string | null } }>('/shops', {
           adminPassword, name: f.name, description: f.description, address: f.address, phone: f.phone,
           logoUrl: f.logoUrl || null,
           manager: { name: f.mName, email: f.mEmail, ...(f.mPhone ? { phone: f.mPhone } : {}) },
         });
-        toast.push('success', 'Empresa criada. Se o gestor é novo, a senha inicial é a padrão e deve ser trocada no primeiro acesso.');
-        nav(`/shops/${r.shop.id}`);
+        toast.push('success', 'Empresa criada.');
+        nav(`/shops/${r.shop.id}`, { state: { temporaryPassword: r.manager.temporaryPassword } });
       } catch (err) {
         if (err instanceof ApiError && err.status === 400) setLocalError(err.errors.map((x) => `${x.path}: ${x.message}`).join(' · ') || err.message);
         throw err;
@@ -57,7 +56,7 @@ export function NewShopPage() {
       <Card>
         <CardHeader><CardTitle>Primeiro gestor</CardTitle></CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-3">
-          <div className="sm:col-span-3"><DefaultPassword /></div>
+          <p className="text-sm text-muted-foreground sm:col-span-3">Se o gestor ainda não tem conta, uma senha provisória única é gerada e mostrada uma vez, na próxima tela.</p>
           <Field label="Nome"><Input value={f.mName} onChange={set('mName')} required /></Field>
           <Field label="E-mail"><Input type="email" value={f.mEmail} onChange={set('mEmail')} required /></Field>
           <Field label="Telefone"><Input type="tel" value={f.mPhone} onChange={set('mPhone')} /></Field>

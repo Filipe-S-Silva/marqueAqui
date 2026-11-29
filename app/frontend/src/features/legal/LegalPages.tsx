@@ -8,9 +8,11 @@ import { BrandMark } from '@/components/common/Logo';
 import { ThemeToggle } from '@/components/common/ThemeToggle';
 import { Button } from '@/components/ui/button';
 
-const VERSION = '21/11/2026';
+const VERSION = '29/11/2026';
 // Nome completo da pessoa física responsável (controlador). Não publique CPF aqui.
 const RESPONSIBLE = '[preencher nome completo]';
+// Mecanismo do Art. 33 para os EUA (ver .lgpd/transfers/README.md). Ex.: 'cláusulas-padrão contratuais da ANPD (Res. CD/ANPD nº 19/2024)'.
+const TRANSFER_BASIS = '[preencher o mecanismo de transferência]';
 export const PRIVACY_EMAIL = (import.meta.env.VITE_PRIVACY_EMAIL as string | undefined) || '[preencher VITE_PRIVACY_EMAIL]';
 
 function LegalShell({ title, children }: { title: string; children: ReactNode }) {
@@ -45,8 +47,9 @@ export function PrivacyPage() {
       <ul>
         <li><strong>Conta:</strong> nome, e-mail, telefone (opcional) e senha (guardada só de forma irreversível). Para criar a conta, entrar e falar com você. Base legal: execução de contrato (Art. 7º, V).</li>
         <li><strong>Agendamentos:</strong> serviço, profissional, data, horário, preço e o nome e o telefone de quem será atendido. Para reservar o horário e permitir que o estabelecimento atenda. Base legal: execução de contrato (Art. 7º, V).</li>
-        <li><strong>Avaliações, feedbacks e chamados de suporte:</strong> o texto que você escrever. Não informe dados de saúde ou outros dados sensíveis nesses campos.</li>
-        <li><strong>Profissionais e gestores:</strong> foto e descrição públicas, exibidas aos clientes na escolha do profissional.</li>
+        <li><strong>Avaliações:</strong> nota, comentário e o seu primeiro nome, públicos na página do estabelecimento, para ajudar outros clientes a escolher. Base legal: legítimo interesse (Art. 7º, IX); você pode pedir a remoção a qualquer momento.</li>
+        <li><strong>Feedbacks e chamados de suporte:</strong> o texto que você escrever, visto só pela nossa equipe, para responder e melhorar a plataforma. Base legal: execução de contrato (Art. 7º, V). Não informe dados de saúde ou outros dados sensíveis nesses campos.</li>
+        <li><strong>Profissionais e gestores:</strong> foto e descrição públicas, exibidas aos clientes na escolha do profissional, e expediente e pausas da agenda. Base legal: execução de contrato (Art. 7º, V).</li>
         <li><strong>Segurança e registros de acesso:</strong> endereço IP, navegador e data e hora de acesso. Para proteger as contas, limitar tentativas abusivas e cumprir a guarda de registros de acesso (Marco Civil da Internet, Art. 15; LGPD, Art. 7º, II e IX).</li>
       </ul>
       <p>Não usamos os seus dados para publicidade, não vendemos dados e não criamos perfis de comportamento.</p>
@@ -57,28 +60,31 @@ export function PrivacyPage() {
       <h2>Com quem compartilhamos</h2>
       <ul>
         <li>Com o estabelecimento em que você agenda: nome, telefone e dados do agendamento.</li>
-        <li>Com fornecedores que operam a plataforma por nossa conta: hospedagem do site e da API, banco de dados e serviços de infraestrutura. Alguns podem armazenar dados fora do Brasil; nesses casos adotamos os mecanismos do Art. 33 da LGPD.</li>
+        <li>Com fornecedores que operam a plataforma por nossa conta (operadores): Vercel (API), Netlify (site), Neon (banco de dados) e, quando usado, Upstash (controle de tentativas de acesso). Esses serviços armazenam ou processam dados nos Estados Unidos, país sem decisão de adequação da ANPD; a transferência se apoia em {TRANSFER_BASIS} (LGPD, Art. 33).</li>
         <li>Com autoridades, quando a lei ou uma ordem judicial exigir.</li>
       </ul>
 
       <h2>Por quanto tempo guardamos</h2>
       <ul>
-        <li>Agendamentos concluídos, cancelados ou com falta: apagados 3 meses depois da data.</li>
-        <li>Registros de acesso (IP, data e hora): 6 meses, por obrigação legal.</li>
-        <li>Conta: enquanto estiver ativa. Contas sem acesso por 45 dias são desativadas. Ao excluir a conta, os dados pessoais são removidos ou anonimizados, salvo o que a lei obriga a guardar.</li>
+        <li>Agendamentos (em qualquer situação) e pausas da agenda: apagados 3 meses depois da data.</li>
+        <li>Registros de acesso (IP, navegador, data e hora): 6 meses, por obrigação legal.</li>
+        <li>Notificações, feedbacks e chamados encerrados: 6 meses.</li>
+        <li>Conta: enquanto estiver ativa. Contas sem acesso por 45 dias são desativadas e, 6 meses depois da desativação, anonimizadas. Ao excluir a conta, os dados pessoais são removidos ou anonimizados na hora, salvo os registros de acesso, guardados pelo prazo legal.</li>
+        <li>Avaliações: enquanto a conta existir. Na exclusão ou anonimização da conta, o comentário é apagado e o nome deixa de aparecer.</li>
+        <li>Registro interno de ações (auditoria, sem nome, e-mail ou telefone): 5 anos, para segurança e prestação de contas.</li>
       </ul>
 
       <h2>Seus direitos</h2>
-      <p>Você pode confirmar se tratamos seus dados, acessá-los, corrigi-los, pedir a exclusão ou a portabilidade, saber com quem compartilhamos e revogar consentimentos (LGPD, Art. 18). Na área “Meu perfil” você baixa uma cópia dos seus dados e exclui a conta. Para os demais pedidos, ou se você foi atendido no balcão sem conta, escreva para <Mail />. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</p>
+      <p>Você pode confirmar se tratamos seus dados, acessá-los, corrigi-los, pedir a exclusão ou a portabilidade, saber com quem compartilhamos e revogar consentimentos (LGPD, Art. 18). Na área “Meu perfil” você baixa uma cópia dos seus dados e, se for cliente, exclui a conta. Profissionais e gestores (também pelo Suporte da plataforma), quem foi atendido no balcão sem conta e quem quiser fazer outros pedidos escrevem para <Mail />; respondemos em até 15 dias e podemos pedir uma confirmação de identidade. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</p>
 
       <h2>Segurança</h2>
       <p>Usamos conexão criptografada (HTTPS), senhas com hash forte, sessões com expiração e controle de acesso por perfil. Se houver um incidente que possa causar risco relevante a você, avisaremos você e a ANPD nos prazos da Resolução CD/ANPD nº 15/2024.</p>
 
       <h2>Cookies e armazenamento no navegador</h2>
-      <p>Usamos apenas um cookie essencial de sessão e guardamos no navegador a sua preferência de tema (claro ou escuro). Não usamos cookies de publicidade nem de análise.</p>
+      <p>Usamos apenas um cookie essencial de sessão e guardamos no navegador a sua preferência de tema (claro ou escuro). Não usamos cookies de publicidade nem de análise, e as fontes do site são servidas por nós, sem serviços de terceiros.</p>
 
       <h2>Mudanças nesta política</h2>
-      <p>Avisaremos na plataforma quando esta política mudar de forma relevante.</p>
+      <p>Quando esta política mudar de forma relevante, você verá o novo texto no próximo acesso e precisará aceitá-lo para continuar usando a conta.</p>
     </LegalShell>
   );
 }
@@ -102,7 +108,9 @@ export function TermsPage() {
       <h2>Privacidade</h2>
       <p>O uso dos seus dados está descrito na <Link className="font-semibold text-primary hover:underline" to="/privacidade">Política de Privacidade</Link>. Dúvidas: <Mail />.</p>
       <h2>Exclusão da conta</h2>
-      <p>Você pode excluir a sua conta a qualquer momento em “Meu perfil”.</p>
+      <p>Clientes excluem a conta a qualquer momento em “Meu perfil”. Profissionais e gestores pedem a exclusão pelo Suporte da plataforma ou pelo canal <Mail />.</p>
+      <h2>Mudanças nestes termos</h2>
+      <p>Quando estes termos mudarem, pediremos um novo aceite no próximo acesso.</p>
     </LegalShell>
   );
 }

@@ -10,6 +10,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { useAsync, errorMessage } from '@/hooks/useAsync';
 import { api, download } from '@/lib/api';
 import { formatDate } from '@/lib/format';
+import { WalkInPrivacy } from './WalkInPrivacy';
 
 export const ROLE_LABEL: Record<string, string> = { CLIENT: 'Cliente', PROFESSIONAL: 'Profissional', MANAGER: 'Gestor' };
 interface Row { id: number; name: string; email: string; role: string; active: boolean; createdAt: string; shops: Array<{ id: number; name: string; as: string }> }
@@ -74,6 +75,7 @@ export function UsersList() {
             <Pagination page={r.data.page} totalPages={r.data.totalPages} onChange={setPage} />
           </>
         )}
+      <WalkInPrivacy />
     </div>
   );
 }

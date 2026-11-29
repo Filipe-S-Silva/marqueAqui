@@ -71,6 +71,8 @@ export const updateUserBody = z.object({
 }).strict();
 export const shopLinkBody = z.object({ adminPassword, shopId: idSchema });
 export const resetUserPasswordBody = z.object({ adminPassword, email: emailSchema });
+export const walkInQuery = z.object({ phone: phoneSchema });
+export const walkInBody = z.object({ adminPassword, phone: phoneSchema });
 
 /* administradores */
 export const createAdminBody = z.object({ adminPassword, name: nameSchema, email: emailSchema, password: passwordSchema });

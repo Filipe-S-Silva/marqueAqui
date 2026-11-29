@@ -20,7 +20,7 @@ export interface AuditEntry {
   entityType?: string;
   entityId?: string | number;
   metadata?: Record<string, unknown>;
-  ip?: string;
+  ip?: string | null;
 }
 
 export async function writeAudit(db: DbOrTx, entry: AuditEntry): Promise<void> {

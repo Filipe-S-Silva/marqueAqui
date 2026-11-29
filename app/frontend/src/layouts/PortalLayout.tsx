@@ -7,6 +7,7 @@ import { ThemeToggle } from '@/components/common/ThemeToggle';
 import { Avatar } from '@/components/common/Avatar';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/input';
+import { TermsDialog } from '@/features/legal/TermsDialog';
 import { NoticesDialog } from '@/features/notifications/NoticesDialog';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -89,6 +90,7 @@ export function PortalLayout({ nav, title }: { nav: NavItem[]; title: string }) 
         {/* Agendas usam toda a largura ao lado do menu (≥85% da tela em monitores largos); as demais páginas ficam em 64rem */}
         <main className={cn('mx-auto w-full p-4', /agenda/.test(loc.pathname) ? 'sm:py-6' : 'max-w-5xl sm:p-6')}><div key={loc.pathname} className="rise"><Outlet /></div></main>
       </div>
+      <TermsDialog />
       <NoticesDialog />
     </div>
   );

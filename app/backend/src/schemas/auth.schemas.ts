@@ -26,6 +26,8 @@ export const changePasswordSchema = z.object({
   newPassword: passwordSchema,
 });
 
+export const acceptTermsSchema = registerSchema.pick({ acceptTerms: true, isAdult: true });
+
 export const deleteAccountSchema = z.object({ password: z.string().min(1, 'Informe a senha.').max(128) });
 
 export const forgotPasswordSchema = z.object({ email: emailSchema });

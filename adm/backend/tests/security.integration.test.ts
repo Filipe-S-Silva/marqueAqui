@@ -65,6 +65,41 @@ suite('ADM: segurança (integração)', () => {
     const r = await app.inject({ method: 'GET', url: '/admins', headers: h() });
     assert.doesNotMatch(r.body, /emailHmac|email_hmac|passwordHash|\$argon2|@teste\.local/);
   });
+  /* --------------------------------------- senha provisória e pedidos de titulares */
+
+  it('conta nova recebe senha provisória única; a redefinição gera outra; /defaults não existe mais', async () => {
+    const email = `g.${run}@teste.local`;
+    const shop = await app.inject({ method: 'POST', url: '/shops', headers: h(), payload: { adminPassword: PASS, name: `Loja ${run}`, manager: { name: 'Gestor Novo', email } } });
+    assert.equal(shop.statusCode, 201, shop.body);
+    const { temporaryPassword, userId } = shop.json().data.manager;
+    assert.match(temporaryPassword, /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    const reset = await app.inject({ method: 'POST', url: `/users/${userId}/reset-password`, headers: h(), payload: { adminPassword: PASS, email } });
+    assert.equal(reset.statusCode, 200, reset.body);
+    assert.notEqual(reset.json().data.temporaryPassword, temporaryPassword);
+    assert.equal((await app.inject({ method: 'GET', url: '/defaults', headers: h() })).statusCode, 404);
+  });
+
+  it('anonimização exige conta desativada, remove os dados e impede reativar', async () => {
+    const c = await app.inject({ method: 'POST', url: '/users', headers: h(), payload: { adminPassword: PASS, role: 'CLIENT', name: 'Cliente Anon', email: `anon.${run}@teste.local` } });
+    assert.equal(c.statusCode, 201, c.body);
+    const id = c.json().data.id;
+    const post = (url: string, body: object = {}) => app.inject({ method: 'POST', url, headers: h(), payload: { adminPassword: PASS, ...body } });
+    assert.equal((await post(`/users/${id}/anonymize`)).statusCode, 409);
+    assert.equal((await post(`/users/${id}/status`, { active: false })).statusCode, 200);
+    assert.equal((await post(`/users/${id}/anonymize`)).statusCode, 200);
+    const d = (await app.inject({ method: 'GET', url: `/users/${id}`, headers: h() })).json().data;
+    assert.equal(d.anonymized, true);
+    assert.equal(d.name, 'Usuário removido');
+    assert.match(d.email, /@removido\.invalid$/);
+    assert.equal((await post(`/users/${id}/status`, { active: true })).statusCode, 409);
+  });
+
+  it('pedido de cliente de balcão: busca por telefone, com ou sem máscara', async () => {
+    const r = await app.inject({ method: 'GET', url: `/privacy/walk-in?phone=${encodeURIComponent('(71) 90000-0000')}`, headers: h() });
+    assert.equal(r.statusCode, 200, r.body);
+    assert.ok(Array.isArray(r.json().data));
+  });
+
   it('logout apaga a sessão: o token deixa de valer', async () => {
     const l = await app.inject({ method: 'POST', url: '/auth/login', payload: { name: `Admin ${run}`, email: EMAIL, password: PASS } });
     const t = l.json().data.accessToken as string;
@@ -132,4 +167,5 @@ suite('ADM: segurança (integração)', () => {
     for (let i = 0; i < 8; i++) last = (await app.inject({ method: 'POST', url: '/auth/login', payload: { name: 'Nao Existe', email: 'n@x.com', password: 'errada' } })).statusCode;
     assert.equal(last, 429);
   });
+
 });

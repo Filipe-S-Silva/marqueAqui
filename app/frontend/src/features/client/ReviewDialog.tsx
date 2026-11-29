@@ -36,7 +36,7 @@ export function ReviewDialog({ target, onClose, onDone }: { target: ReviewTarget
         <DialogDescription>{target ? `${target.serviceName} em ${target.shopName}. A empresa vai ver sua nota e seu comentário.` : ''}</DialogDescription>
         <form onSubmit={submit} className="grid gap-4" noValidate>
           <StarPicker value={stars} onChange={setStars} label="Nota do atendimento" />
-          <Field label="Comentário (opcional)"><Textarea value={comment} maxLength={1000} onChange={(e) => setComment(e.target.value)} /></Field>
+          <Field label="Comentário (opcional)" hint="Sua avaliação fica pública na página do estabelecimento, com o seu primeiro nome. Não informe dados de saúde."><Textarea value={comment} maxLength={1000} onChange={(e) => setComment(e.target.value)} /></Field>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Agora não</Button>

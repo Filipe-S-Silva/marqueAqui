@@ -8,12 +8,12 @@
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/utils.test.ts",
+    "test": "node --test tests/utils.test.ts tests/retention.test.ts tests/image.test.ts tests/support.schemas.test.ts tests/client-ip.test.ts",
     "db:generate": "npm run db:generate -w @marqueaqui/database",
     "db:migrate": "npm run db:migrate -w @marqueaqui/database",
     "db:seed": "npm run db:seed -w @marqueaqui/database",
     "users:sweep": "tsx src/jobs/sweep-cli.ts",
-    "test:integration": "node --test tests/security.integration.test.ts"
+    "test:integration": "node --test tests/security.integration.test.ts tests/rls.integration.test.ts"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.1",

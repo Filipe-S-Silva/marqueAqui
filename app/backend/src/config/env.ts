@@ -30,6 +30,8 @@ const schema = z
     REDIS_URL: z.string().regex(/^rediss?:\/\/\S+$/, 'REDIS_URL deve começar com redis:// ou rediss://.').optional(),
     // Segredo do Vercel Cron (enviado como "Authorization: Bearer ..."); sem ele a rota de manutenção fica desligada.
     CRON_SECRET: z.string().min(16, 'CRON_SECRET precisa ter pelo menos 16 caracteres.').optional(),
+    // Mesmo valor da variável usada em `signed` no proxy /api da Netlify: valida o x-nf-sign e libera o IP real
+    NETLIFY_PROXY_SECRET: z.string().min(32, 'NETLIFY_PROXY_SECRET precisa ter pelo menos 32 caracteres.').optional(),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   })
   .superRefine((env, ctx) => {
@@ -85,6 +87,7 @@ export interface Env {
   LOG_LEVEL: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
   REDIS_URL: string | undefined;
   CRON_SECRET: string | undefined;
+  NETLIFY_PROXY_SECRET: string | undefined;
   isProduction: boolean;
 }
 
@@ -114,6 +117,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     LOG_LEVEL: e.LOG_LEVEL,
     REDIS_URL: e.REDIS_URL,
     CRON_SECRET: e.CRON_SECRET,
+    NETLIFY_PROXY_SECRET: e.NETLIFY_PROXY_SECRET,
     isProduction: e.NODE_ENV === 'production',
   };
 }

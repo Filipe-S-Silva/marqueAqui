@@ -39,12 +39,12 @@ export const paginationSchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(50).default(6),
 });
 
-/** URL https ou imagem enviada pelo navegador (data URL png/jpeg/webp de até ~400 KB). SVG é proibido (XSS). */
+/**
+ * Imagem enviada pelo navegador (data URL png/jpeg/webp de até ~400 KB). SVG é proibido (XSS). URL externa não é
+ * aceita: uma logo apontando para servidor de terceiros registraria o IP de cada visitante (rastreamento).
+ */
 export const imageUrlSchema = z
   .string()
   .trim()
   .max(560_000, 'Imagem grande demais. Reduza o tamanho.')
-  .refine(
-    (v) => /^https:\/\/[^\s]+$/i.test(v) || /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v),
-    'Use uma URL https ou envie uma imagem PNG, JPEG ou WebP.',
-  );
+  .refine((v) => /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v), 'Envie uma imagem PNG, JPEG ou WebP.');

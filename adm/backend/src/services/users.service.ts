@@ -1,8 +1,8 @@
 import {
-  appointments, barbers, services as servicesTable, sessions, shopManagers, users,
-  clearUserLockout, hashPassword, isLocked, minutesToTime, nowInBusinessTz, type UserRole,
+  appointments, barbers, services as servicesTable, sessions, shopManagers, shops as shopsTable, users,
+  anonymizeUser, clearUserLockout, generateTemporaryPassword, hashPassword, isAnonymized, isLocked, minutesToTime, nowInBusinessTz, type UserRole,
 } from '@marqueaqui/database';
-import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { writeAudit } from '../repositories/audit.repository.ts';
 import { insertNotifications } from '../repositories/notifications.repository.ts';
 import * as shopsRepo from '../repositories/shops.repository.ts';
@@ -24,16 +24,17 @@ export const list = async (ctx: AppContext, f: repo.UserFilters, page: number, p
 
 const EXPORT_LIMIT = 5000;
 
-/** Exporta TODAS as linhas do filtro (até 5.000), não apenas a página visível. */
-export async function exportUsers(ctx: AppContext, f: repo.UserFilters, format: 'csv' | 'doc') {
+/** Exporta TODAS as linhas do filtro (até 5.000), não apenas a página visível. Fica registrado na auditoria. */
+export async function exportUsers(ctx: AppContext, actor: number, f: repo.UserFilters, format: 'csv' | 'doc') {
   const rows = await repo.exportRows(ctx.db, f, EXPORT_LIMIT);
+  await writeAudit(ctx.db, { actorType: 'ADMIN', actorId: actor, action: 'user.export', entityType: 'user', metadata: { rows: rows.length, format } });
   const headers = ['Nome', 'E-mail', 'Perfil', 'Status', 'Empresas', 'Cadastro', 'Último acesso'];
   const data = rows.map((r) => [
     r.name, r.email, ROLE_PT[r.role] ?? r.role, r.active ? 'Ativo' : 'Inativo',
     r.shops.map((s) => s.name).join('; '), r.createdAt.toISOString().slice(0, 10), r.lastLoginAt ? r.lastLoginAt.toISOString().slice(0, 10) : '',
   ]);
   const truncated = rows.length === EXPORT_LIMIT;
-  if (format === 'csv') return { filename: 'usuarios.csv', contentType: 'text/csv; charset=utf-8', body: '﻿' + toCsv(headers, data), truncated };
+  if (format === 'csv') return { filename: 'usuarios.csv', contentType: 'text/csv; charset=utf-8', body: toCsv(headers, data), truncated };
   return {
     filename: 'usuarios.doc', contentType: 'application/msword; charset=utf-8', truncated,
     body: buildWordDoc({ title: 'Usuários', subtitle: `${rows.length} registro(s)`, headers, rows: data, ...(truncated ? { footer: `Limite de ${EXPORT_LIMIT} registros atingido.` } : {}) }),
@@ -45,7 +46,7 @@ export async function detail(ctx: AppContext, id: number) {
   if (!u) throw notFound('Usuário não encontrado.');
   return {
     id: u.id, name: u.name, email: u.email, phone: u.phone, role: u.role, active: u.active,
-    createdAt: u.createdAt, lastLoginAt: u.lastLoginAt, mustChangePassword: u.mustChangePassword,
+    createdAt: u.createdAt, lastLoginAt: u.lastLoginAt, mustChangePassword: u.mustChangePassword, anonymized: isAnonymized(u),
     shops: await repo.userShops(ctx.db, id),
     // Estado de segurança: nunca expõe hash de senha nem hash/valor de token de sessão
     security: {
@@ -106,16 +107,17 @@ export async function create(ctx: AppContext, actor: number, input: {
   return ctx.db.transaction(async (tx) => {
     if (await findUserByEmail(tx, input.email)) throw conflict('Já existe uma conta com este e-mail.', 'EMAIL_EXISTS');
     await assertShops(tx, input.shopIds);
-    const password = input.password ?? ctx.env.DEFAULT_PASSWORD;
-    // Staff sem senha informada recebe a padrão e é obrigado a trocar; senha explícita igual à padrão também força troca
-    const must = role !== 'CLIENT' && (!input.password || input.password === ctx.env.DEFAULT_PASSWORD);
+    // Sem senha informada: provisória única, mostrada uma vez. Toda senha escolhida pelo admin é trocada no 1º acesso.
+    const temporaryPassword = input.password ? null : generateTemporaryPassword();
+    const password = input.password ?? temporaryPassword!;
+    const must = true;
     const u = await insertUser(tx, { name: input.name, email: input.email, phone: input.phone, role, password, mustChangePassword: must });
     for (const sid of input.shopIds) {
       if (role === 'MANAGER') await linkManager(tx, sid, u.id);
       else await linkProfessional(tx, sid, u.id);
     }
     await writeAudit(tx, { actorType: 'ADMIN', actorId: actor, action: 'user.create', entityType: 'user', entityId: u.id, metadata: { role } });
-    return { kind: 'USER' as const, id: u.id, name: u.name, email: u.email, role: u.role, mustChangePassword: must };
+    return { kind: 'USER' as const, id: u.id, name: u.name, email: u.email, role: u.role, mustChangePassword: must, temporaryPassword };
   });
 }
 
@@ -212,12 +214,14 @@ export async function resetPassword(ctx: AppContext, actor: number, id: number, 
   const u = await repo.findById(ctx.db, id);
   if (!u) throw notFound('Usuário não encontrado.');
   if (u.email !== email.trim().toLowerCase()) throw unprocessable('O e-mail informado não confere com a conta.', 'EMAIL_MISMATCH');
+  const temporaryPassword = generateTemporaryPassword();
   await ctx.db.transaction(async (tx) => {
-    await tx.update(users).set({ passwordHash: await hashPassword(ctx.env.DEFAULT_PASSWORD), mustChangePassword: true }).where(eq(users.id, id));
+    await tx.update(users).set({ passwordHash: await hashPassword(temporaryPassword), mustChangePassword: true }).where(eq(users.id, id));
     await tx.update(sessions).set({ revokedAt: new Date() }).where(and(eq(sessions.userId, id), isNull(sessions.revokedAt)));
     await clearUserLockout(tx, id);
     await writeAudit(tx, { actorType: 'ADMIN', actorId: actor, action: 'user.reset_password', entityType: 'user', entityId: id });
   });
+  return { temporaryPassword };
 }
 
 export async function setActive(ctx: AppContext, actor: number, id: number, active: boolean) {
@@ -225,6 +229,8 @@ export async function setActive(ctx: AppContext, actor: number, id: number, acti
     const u = await repo.findById(tx, id);
     if (!u) throw notFound('Usuário não encontrado.');
     if (u.active === active) throw conflict(active ? 'Usuário já está ativo.' : 'Usuário já está inativo.', 'NO_CHANGE');
+    // Conta anonimizada (pelo titular, pelo suporte ou pela retenção) não volta a existir (LGPD, Art. 18, VI)
+    if (active && isAnonymized(u)) throw conflict('Esta conta foi excluída e anonimizada; não pode ser reativada.', 'ACCOUNT_DELETED');
 
     if (active) {
       // Reativar zera o contador de inatividade
@@ -281,4 +287,50 @@ export async function setActive(ctx: AppContext, actor: number, id: number, acti
     await writeAudit(tx, { actorType: 'ADMIN', actorId: actor, action: 'user.deactivate', entityType: 'user', entityId: id, metadata: { cancelled: future.length } });
     return { cancelledAppointments: future.length };
   });
+}
+
+/* ------------------------------------------------- pedidos de titulares (LGPD, Art. 18) */
+
+/**
+ * Exclusão pedida pelo canal de privacidade (profissional, gestor ou cliente sem acesso à conta). Exige a conta
+ * desativada antes: a desativação já cancela a agenda futura, avisa os afetados e protege o último gestor.
+ */
+export async function anonymize(ctx: AppContext, actor: number, id: number) {
+  await ctx.db.transaction(async (tx) => {
+    const u = await repo.findById(tx, id);
+    if (!u) throw notFound('Usuário não encontrado.');
+    if (isAnonymized(u)) throw conflict('Esta conta já foi anonimizada.', 'ALREADY_ANONYMIZED');
+    if (u.active) throw conflict('Desative a conta antes de anonimizar.', 'DEACTIVATE_FIRST');
+    await anonymizeUser(tx, id, 'ANONYMIZED');
+    await writeAudit(tx, { actorType: 'ADMIN', actorId: actor, action: 'user.anonymize', entityType: 'user', entityId: id });
+  });
+}
+
+// Telefone digitado com ou sem máscara: compara só os dígitos
+const walkInPhone = (phone: string) =>
+  and(isNull(appointments.clientId), sql`regexp_replace(${appointments.clientPhone}, '[^0-9]', '', 'g') = ${phone.replace(/[^0-9]/g, '')}`);
+
+/** Agendamentos de balcão (cliente sem conta) com este telefone: resposta ao pedido de acesso (Art. 18, II). */
+export async function walkInByPhone(ctx: AppContext, actor: number, phone: string) {
+  const rows = await ctx.db
+    .select({
+      id: appointments.id, shop: shopsTable.name, date: appointments.date, startTime: appointments.startTime, service: servicesTable.name,
+      clientName: appointments.clientName, clientPhone: appointments.clientPhone, notes: appointments.notes, status: appointments.status,
+    })
+    .from(appointments)
+    .innerJoin(shopsTable, eq(shopsTable.id, appointments.shopId))
+    .innerJoin(servicesTable, eq(servicesTable.id, appointments.serviceId))
+    .where(walkInPhone(phone))
+    .orderBy(asc(appointments.date))
+    .limit(500);
+  await writeAudit(ctx.db, { actorType: 'ADMIN', actorId: actor, action: 'user.walkin_lookup', entityType: 'appointment', metadata: { found: rows.length } });
+  return rows;
+}
+
+/** Exclusão pedida por cliente de balcão (Art. 18, VI): tira nome, telefone e observações dos agendamentos. */
+export async function anonymizeWalkIn(ctx: AppContext, actor: number, phone: string) {
+  const rows = await ctx.db.update(appointments).set({ clientName: 'Cliente removido', clientPhone: null, notes: null })
+    .where(walkInPhone(phone)).returning({ id: appointments.id });
+  await writeAudit(ctx.db, { actorType: 'ADMIN', actorId: actor, action: 'user.walkin_anonymize', entityType: 'appointment', metadata: { count: rows.length } });
+  return { anonymized: rows.length };
 }
